@@ -5,7 +5,7 @@ import { formatNaira } from '@/lib/utils';
 // Mobile sticky bar: price + one dominant ORDER NOW button that scrolls
 // smoothly to the order form. WhatsApp is deliberately absent here — it
 // stays available as a secondary option elsewhere on the page, so the
-// primary conversion path (order form → Lead → confirmation → Purchase)
+// primary conversion path (order form → Lead → confirmation → paid → Purchase)
 // gets the prominent placement.
 export default function StickyCTA({
   price,

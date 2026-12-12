@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { newEventId, sendMetaEvent } from '@/lib/meta';
+import { newEventId } from '@/lib/meta';
+import { deliverOrderEvent } from '@/lib/metaDeliveries';
+import { getMetaPixels, pixelIdsOf, resolveAttributedPixels } from '@/lib/metaPixels';
 import { deriveTrafficSource, generateOrderRef } from '@/lib/utils';
 
 export const runtime = 'nodejs';
 
 // Public order submission. Creates the order (a lead), records the activity
-// timeline, and fires the Meta Lead event. Purchase is NOT fired here — it
-// only fires when Customer Support confirms the order.
+// timeline, and fires the Meta Lead event to the Pixel(s) credited with the
+// visitor's original landing page. Purchase is NOT fired here — it only
+// fires when Support marks the order PAID.
 export async function POST(req: NextRequest) {
   let body: any;
   try {
@@ -131,6 +134,20 @@ export async function POST(req: NextRequest) {
 
   const leadEventId = newEventId();
 
+  // Snapshot the credited Pixels on the order, so the later Purchase goes to
+  // the same Pixel(s) even if page assignments change in the meantime.
+  let attributedPixelIds: string[] = [];
+  try {
+    attributedPixelIds = pixelIdsOf(
+      await resolveAttributedPixels(await getMetaPixels(), {
+        landingUrl: attr.landingUrl,
+        orderSalesPageId: page.id,
+      })
+    );
+  } catch (err) {
+    console.error('Meta Pixel attribution failed', err); // never block the order
+  }
+
   // Retry ref generation on the (rare) unique collision.
   let order = null;
   for (let attempt = 0; attempt < 5 && !order; attempt++) {
@@ -157,6 +174,7 @@ export async function POST(req: NextRequest) {
           userAgent,
           ip,
           leadEventId,
+          metaPixelIds: JSON.stringify(attributedPixelIds),
         },
       });
     } catch (err: any) {
@@ -178,34 +196,35 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  const leadResult = await sendMetaEvent({
+  // Tracking must never fail the customer's order: it is already saved, and
+  // an error here would invite a duplicate resubmission.
+  await deliverOrderEvent({
+    orderId: order.id,
     eventName: 'Lead',
     eventId: leadEventId,
-    eventSourceUrl: attr.landingUrl,
     value: order.totalValue,
-    contentIds: [page.product.slug],
-    contentName: page.product.name,
-    userData: {
-      phone: order.phone,
-      ip,
-      userAgent,
-      fbp: attr.fbp,
-      fbc: attr.fbc,
-    },
-  });
-  if (leadResult.status === 'SENT') {
-    await db.orderEvent.create({
-      data: {
-        orderId: order.id,
-        type: 'LEAD_EVENT_SENT',
-        message: `Meta Lead event sent (${leadResult.detail})`,
+    pixelIds: attributedPixelIds,
+    params: {
+      eventSourceUrl: attr.landingUrl,
+      contentIds: [page.product.slug],
+      contentName: page.product.name,
+      userData: {
+        phone: order.phone,
+        ip,
+        userAgent,
+        fbp: attr.fbp,
+        fbc: attr.fbc,
       },
-    });
-  }
+    },
+  }).catch((err) => console.error('Meta Lead delivery failed', err));
 
   return NextResponse.json({
     ok: true,
     ref: order.ref,
     leadEventId,
+    // The browser mirrors Lead (same event ID) on whichever of these Pixels
+    // are loaded on the ordering page, for deduplicated browser+server pairs.
+    leadPixelIds: attributedPixelIds,
+    value: order.totalValue,
   });
 }

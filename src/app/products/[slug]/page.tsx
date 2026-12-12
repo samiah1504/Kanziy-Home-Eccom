@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { db } from '@/lib/db';
 import { getSettings } from '@/lib/settings';
+import { getMetaPixels, pixelIdsOf, pixelsForSalesPage } from '@/lib/metaPixels';
 import { parseJsonArray } from '@/lib/utils';
 import type {
   ColorVariant, Faq, MediaVideo, SalesPageView, Spec, Testimonial,
@@ -62,9 +63,10 @@ export default async function SalesPage({
 }: {
   params: { slug: string };
 }) {
-  const [page, settings] = await Promise.all([
+  const [page, settings, metaPixels] = await Promise.all([
     loadPage(params.slug),
     getSettings(),
+    getMetaPixels(),
   ]);
   if (!page) notFound();
   const p = page.product;
@@ -143,7 +145,7 @@ export default async function SalesPage({
   return (
     <>
       <MetaPixel
-        pixelId={settings.metaPixelId}
+        pixelIds={pixelIdsOf(pixelsForSalesPage(metaPixels, page.id))}
         product={{
           id: p.id,
           slug: p.slug,

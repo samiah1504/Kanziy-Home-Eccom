@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getAttribution } from '@/components/tracking/attribution';
+import { trackPixelEvent } from '@/components/tracking/pixel';
 import { formatNaira } from '@/lib/utils';
 import type { ColorVariant } from './types';
 
@@ -90,6 +91,36 @@ export default function OrderForm({
   // Colours the customer ticked, in the order they ticked them, each with its
   // own quantity. Tapping a ticked colour again removes it.
   const [colorSelections, setColorSelections] = useState<{ name: string; quantity: string }[]>([]);
+  const checkoutStarted = useRef(false);
+
+  // Meta InitiateCheckout: once per page view, when the visitor genuinely
+  // starts filling in the form (first typed character, selection or colour
+  // tap — not merely scrolling to or focusing it). Browser + server copies
+  // share one event ID for deduplication.
+  function startCheckout() {
+    if (checkoutStarted.current) return;
+    checkoutStarted.current = true;
+    const eventId = crypto.randomUUID();
+    trackPixelEvent(
+      'InitiateCheckout',
+      { content_name: productName, content_type: 'product', value: price, currency: 'NGN' },
+      eventId
+    );
+    const { fbp, fbc } = getAttribution();
+    fetch('/api/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        event: 'InitiateCheckout',
+        salesPageId,
+        eventId,
+        url: window.location.href,
+        fbp,
+        fbc,
+      }),
+      keepalive: true,
+    }).catch(() => {});
+  }
 
   const hasColors = colorVariants.length > 0;
   const totalQuantity = hasColors
@@ -101,6 +132,7 @@ export default function OrderForm({
       : colorSelections.map((c) => `${c.name} (${parseQuantity(c.quantity) ?? 0})`).join(', ');
 
   function toggleColor(name: string) {
+    startCheckout();
     setError(null);
     setColorSelections((prev) =>
       prev.some((c) => c.name === name)
@@ -110,6 +142,7 @@ export default function OrderForm({
   }
 
   function setColorQuantity(name: string, value: string) {
+    startCheckout();
     setError(null);
     setColorSelections((prev) => prev.map((c) => (c.name === name ? { ...c, quantity: value } : c)));
   }
@@ -163,6 +196,14 @@ export default function OrderForm({
         setSubmitting(false);
         return;
       }
+      // Browser copy of the server Lead (same event ID → deduplicated), on
+      // the credited Pixel(s) that are loaded on this page.
+      trackPixelEvent(
+        'Lead',
+        { content_name: productName, content_type: 'product', value: data.value, currency: 'NGN' },
+        data.leadEventId,
+        Array.isArray(data.leadPixelIds) ? data.leadPixelIds : []
+      );
       router.push(`/orders/received/${data.ref}`);
     } catch {
       setError('Network error. Please check your connection and try again.');
@@ -171,7 +212,7 @@ export default function OrderForm({
   }
 
   return (
-    <form id="order-form" onSubmit={handleSubmit} className="space-y-4">
+    <form id="order-form" onSubmit={handleSubmit} onInput={startCheckout} className="space-y-4">
       {hasColors && (
         <fieldset>
           <legend className="label">Choose Your Colour(s) *</legend>
@@ -271,6 +312,7 @@ export default function OrderForm({
               label="Quantity"
               value={quantity}
               onChange={(value) => {
+                startCheckout();
                 setError(null);
                 setQuantity(value);
               }}

@@ -7,8 +7,12 @@
 import { revalidatePath } from 'next/cache';
 import { requireUser, accessibleSalesPageIds } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { newEventId, sendMetaEvent } from '@/lib/meta';
-import { STATUS_LABELS } from '@/lib/utils';
+import { newEventId } from '@/lib/meta';
+import { deliverOrderEvent } from '@/lib/metaDeliveries';
+import { getMetaPixels, isPixelActive } from '@/lib/metaPixels';
+import {
+  canTransition, formatNaira, parseJsonArray, PAYMENT_METHODS, paymentMethodLabel, STATUS_LABELS,
+} from '@/lib/utils';
 
 async function getAuthorizedOrder(orderId: string) {
   const user = await requireUser();
@@ -31,18 +35,20 @@ function refresh(orderId: string) {
 }
 
 /**
- * Confirm an order. Fires the Meta Purchase event exactly once per order:
- * the event send is claimed atomically (updateMany guarded on
- * purchaseEventStatus), so double-clicks or concurrent confirms can never
- * produce a second Purchase. The event_id is generated once and reused for
- * any retry, so Meta-side deduplication also protects the edge cases.
+ * Confirm an order (Support reached the customer and they still want it).
+ * Confirming does NOT fire the Meta Purchase event — that happens only when
+ * the order is marked PAID (see markOrderPaid). The status change is atomic,
+ * so double-clicks record a single confirmation.
  */
 export async function confirmOrder(orderId: string) {
   const { user, order } = await getAuthorizedOrder(orderId);
+  if (order.status === 'CONFIRMED') return;
+  if (!canTransition(order.status, 'CONFIRMED')) {
+    throw new Error(`A ${STATUS_LABELS[order.status]} order cannot be confirmed`);
+  }
 
-  // Move to CONFIRMED (idempotent — only from a non-confirmed state).
   const claimed = await db.order.updateMany({
-    where: { id: orderId, status: { not: 'CONFIRMED' } },
+    where: { id: orderId, status: order.status },
     data: {
       status: 'CONFIRMED',
       confirmedById: user.id,
@@ -59,103 +65,131 @@ export async function confirmOrder(orderId: string) {
       },
     });
   }
-
-  await firePurchaseEvent(orderId, user.id, order.ref);
   refresh(orderId);
 }
 
 /**
- * Retry a failed/skipped Purchase event for an already-confirmed order.
- * Also recovers orders stranded in SENDING (a crash between claiming the
- * send and recording its result) — safe because the event_id is stable,
- * so Meta deduplicates even if the original send did go through.
+ * Mark a confirmed order as PAID — the customer paid on delivery — and fire
+ * the Meta Purchase event with the amount actually collected.
+ *
+ * The original order value (totalValue) is never changed; the collected
+ * amount, payment method, time and staff member are stored separately. The
+ * CONFIRMED → PAID move is atomic, so a second click (or a second staff
+ * member) cannot record a second payment or trigger a second Purchase.
+ */
+export async function markOrderPaid(orderId: string, formData: FormData) {
+  const { user, order } = await getAuthorizedOrder(orderId);
+
+  const amount = Number(String(formData.get('paidAmount') ?? '').replace(/[^0-9]/g, ''));
+  const method = String(formData.get('paymentMethod') ?? '');
+  if (!Number.isInteger(amount) || amount < 1) {
+    throw new Error('Enter the amount collected from the customer');
+  }
+  if (!PAYMENT_METHODS.some((m) => m.id === method)) {
+    throw new Error('Choose a payment method');
+  }
+  if (order.status === 'PAID') return; // already recorded
+  if (order.status !== 'CONFIRMED') {
+    throw new Error('Only confirmed orders can be marked as paid');
+  }
+
+  const claimed = await db.order.updateMany({
+    where: { id: orderId, status: 'CONFIRMED' },
+    data: {
+      status: 'PAID',
+      paidAmount: amount,
+      paymentMethod: method,
+      paidAt: new Date(),
+      paidById: user.id,
+    },
+  });
+  if (claimed.count === 0) {
+    refresh(orderId);
+    return; // someone else marked it paid (or changed it) first
+  }
+
+  const difference =
+    amount === order.totalValue
+      ? ''
+      : ` (order value ${formatNaira(order.totalValue)}; ${amount < order.totalValue ? 'less' : 'more'} by ${formatNaira(
+          Math.abs(order.totalValue - amount)
+        )})`;
+  await db.orderEvent.create({
+    data: {
+      orderId,
+      userId: user.id,
+      type: 'STATUS_CHANGED',
+      message: `Payment of ${formatNaira(amount)} by ${paymentMethodLabel(method)} confirmed — order marked Paid by ${user.name}${difference}`,
+    },
+  });
+
+  await firePurchaseEvent(orderId, user.id);
+  refresh(orderId);
+}
+
+/**
+ * Retry the Purchase event for a PAID order — only to the Pixel(s) that have
+ * not yet received it, with the same event ID and the same saved amount.
+ * Also recovers sends stranded in SENDING (a crash between claim and result).
  */
 export async function retryPurchaseEvent(orderId: string) {
   const { user, order } = await getAuthorizedOrder(orderId);
-  if (order.status !== 'CONFIRMED') throw new Error('Order is not confirmed');
-  await firePurchaseEvent(orderId, user.id, order.ref, { recoverStuck: true });
+  if (order.status !== 'PAID') throw new Error('Purchase is only sent for paid orders');
+  await firePurchaseEvent(orderId, user.id, { recoverStuck: true });
   refresh(orderId);
 }
 
 async function firePurchaseEvent(
   orderId: string,
   userId: string,
-  ref: string,
   opts: { recoverStuck?: boolean } = {}
 ) {
-  // Stable event_id for the life of the order (dedup key at Meta).
-  const existing = await db.order.findUniqueOrThrow({ where: { id: orderId } });
-  let eventId = existing.purchaseEventId;
-  if (!eventId) {
-    eventId = newEventId();
-    await db.order.update({
-      where: { id: orderId },
-      data: { purchaseEventId: eventId },
-    });
-  }
-
-  // Atomically claim the send. If another request already sent (or is
-  // sending) the event, count === 0 and we do nothing — this is the
-  // duplicate-Purchase protection.
-  const claimable = opts.recoverStuck
-    ? ['NOT_SENT', 'FAILED', 'SKIPPED', 'SENDING']
-    : ['NOT_SENT', 'FAILED', 'SKIPPED'];
-  const claim = await db.order.updateMany({
-    where: {
-      id: orderId,
-      purchaseEventStatus: { in: claimable },
-    },
-    data: { purchaseEventStatus: 'SENDING' },
-  });
-  if (claim.count === 0) return;
-
   const order = await db.order.findUniqueOrThrow({
     where: { id: orderId },
-    include: { product: true },
+    include: { product: true, metaDeliveries: { where: { eventName: 'Purchase' } } },
   });
+  if (order.status !== 'PAID' || order.paidAmount === null) return;
 
-  const result = await sendMetaEvent({
-    eventName: 'Purchase',
-    eventId,
-    eventSourceUrl: order.landingUrl,
-    value: order.totalValue,
-    currency: 'NGN',
-    contentIds: [order.product.slug],
-    contentName: order.productName,
-    userData: {
-      phone: order.phone,
-      ip: order.ip,
-      userAgent: order.userAgent,
-      fbp: order.fbp,
-      fbc: order.fbc,
-    },
-  });
-
-  if (result.status === 'SENT') {
-    await db.order.update({
-      where: { id: orderId },
-      data: {
-        purchaseEventStatus: 'SENT',
-        purchaseEventSentAt: new Date(),
-        purchaseEventError: null,
-      },
-    });
+  // Orders confirmed under the previous workflow already had their Purchase
+  // sent at confirmation. Never report the same sale to Meta twice.
+  if (order.purchaseEventStatus === 'SENT' && order.metaDeliveries.length === 0) {
     await db.orderEvent.create({
       data: {
         orderId,
         userId,
-        type: 'PURCHASE_EVENT_SENT',
-        message: `Meta Purchase event sent for ${ref} (event_id ${eventId}; ${result.detail})`,
+        type: 'PURCHASE_EVENT_SKIPPED',
+        message:
+          'Meta Purchase not sent again — it was already sent when this order was confirmed under the previous workflow.',
       },
     });
-  } else {
-    const error =
-      result.status === 'SKIPPED' ? result.reason : result.error;
+    return;
+  }
+
+  // Stable event_id for the life of the order (dedup key at Meta), shared by
+  // every Pixel.
+  let eventId = order.purchaseEventId;
+  if (!eventId) {
+    eventId = newEventId();
+    await db.order.update({ where: { id: orderId }, data: { purchaseEventId: eventId } });
+  }
+
+  // Pixel(s) credited with this order at submission. Orders placed before
+  // multi-Pixel tracking have no snapshot; they came in under the single
+  // original Pixel, which is Pixel 1.
+  let pixelIds = parseJsonArray<string>(order.metaPixelIds);
+  if (order.metaPixelIds === null) {
+    const first = (await getMetaPixels()).find((c) => c.slot === 1);
+    pixelIds = first && isPixelActive(first) ? [first.pixelId] : [];
+  }
+  // Pixels already holding a Purchase row stay targeted (for retries).
+  pixelIds = Array.from(new Set([...order.metaDeliveries.map((d) => d.pixelId), ...pixelIds]));
+
+  if (pixelIds.length === 0) {
     await db.order.update({
       where: { id: orderId },
       data: {
-        purchaseEventStatus: result.status === 'SKIPPED' ? 'SKIPPED' : 'FAILED',
-        purchaseEventError: error,
+        purchaseEventStatus: 'SKIPPED',
+        purchaseEventError: "No Meta Pixel is assigned to this order's original landing page",
       },
     });
     await db.orderEvent.create({
@@ -163,26 +197,91 @@ async function firePurchaseEvent(
         orderId,
         userId,
         type: 'PURCHASE_EVENT_FAILED',
-        message: `Meta Purchase event ${result.status.toLowerCase()}: ${error}`,
+        message: "Meta Purchase event skipped: no Meta Pixel is assigned to this order's original landing page",
       },
     });
+    return;
   }
+
+  const deliveries = await deliverOrderEvent({
+    orderId,
+    eventName: 'Purchase',
+    eventId,
+    value: order.paidAmount,
+    pixelIds,
+    userId,
+    recoverStuck: opts.recoverStuck,
+    params: {
+      eventSourceUrl: order.landingUrl,
+      currency: 'NGN',
+      contentIds: [order.product.slug],
+      contentName: order.productName,
+      userData: {
+        phone: order.phone,
+        ip: order.ip,
+        userAgent: order.userAgent,
+        fbp: order.fbp,
+        fbc: order.fbc,
+      },
+    },
+  });
+
+  // Order-level summary across Pixels (shown in lists; kept for reporting).
+  const statuses = deliveries.map((d) => d.status);
+  const summary = statuses.every((st) => st === 'SENT')
+    ? 'SENT'
+    : statuses.includes('SENDING')
+      ? 'SENDING'
+      : statuses.includes('FAILED')
+        ? 'FAILED'
+        : statuses.includes('SENT')
+          ? 'FAILED' // partly sent — the rest need a retry
+          : 'SKIPPED';
+  const errors = deliveries
+    .filter((d) => d.status !== 'SENT' && d.error)
+    .map((d) => `${d.pixelName ?? d.pixelId}: ${d.error}`);
+  const lastSent = deliveries
+    .map((d) => d.sentAt)
+    .filter((d): d is Date => !!d)
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  await db.order.update({
+    where: { id: orderId },
+    data: {
+      purchaseEventStatus: summary,
+      purchaseEventSentAt: summary === 'SENT' ? lastSent ?? new Date() : null,
+      purchaseEventError: errors.length ? errors.join(' · ').slice(0, 2000) : null,
+    },
+  });
 }
 
-/** Set a non-purchase status: NOT_BUYING, NOT_REACHABLE or CANCELLED. */
+/**
+ * Move an order along the status workflow (see STATUS_TRANSITIONS): Not
+ * Buying, Not Reachable, Failed Delivery or Cancelled. None of these fire a
+ * Meta event. Confirming and marking paid have their own actions above.
+ */
 export async function setOrderStatus(orderId: string, status: string) {
-  if (!['NOT_BUYING', 'NOT_REACHABLE', 'CANCELLED'].includes(status)) {
+  if (!['NOT_BUYING', 'NOT_REACHABLE', 'FAILED_DELIVERY', 'CANCELLED'].includes(status)) {
     throw new Error('Invalid status');
   }
   const { user, order } = await getAuthorizedOrder(orderId);
   if (order.status === status) return;
-  await db.order.update({ where: { id: orderId }, data: { status } });
+  if (!canTransition(order.status, status)) {
+    throw new Error(`A ${STATUS_LABELS[order.status]} order cannot be moved to ${STATUS_LABELS[status]}`);
+  }
+  const moved = await db.order.updateMany({
+    where: { id: orderId, status: order.status },
+    data: { status },
+  });
+  if (moved.count === 0) {
+    refresh(orderId);
+    return; // the order changed in the meantime
+  }
   await db.orderEvent.create({
     data: {
       orderId,
       userId: user.id,
       type: 'STATUS_CHANGED',
-      message: `Status changed to ${STATUS_LABELS[status]} by ${user.name}`,
+      message: `Status changed from ${STATUS_LABELS[order.status]} to ${STATUS_LABELS[status]} by ${user.name}`,
     },
   });
   refresh(orderId);

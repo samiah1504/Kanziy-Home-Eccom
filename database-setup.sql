@@ -107,6 +107,10 @@ CREATE TABLE "Order" (
     "confirmedAt" TIMESTAMP(3),
     "followUpAt" TIMESTAMP(3),
     "followUpNote" TEXT,
+    "paidAmount" INTEGER,
+    "paymentMethod" TEXT,
+    "paidAt" TIMESTAMP(3),
+    "paidById" TEXT,
     "trafficSource" TEXT,
     "utmSource" TEXT,
     "utmMedium" TEXT,
@@ -121,6 +125,7 @@ CREATE TABLE "Order" (
     "referrer" TEXT,
     "userAgent" TEXT,
     "ip" TEXT,
+    "metaPixelIds" TEXT,
     "leadEventId" TEXT,
     "purchaseEventId" TEXT,
     "purchaseEventStatus" TEXT NOT NULL DEFAULT 'NOT_SENT',
@@ -153,6 +158,28 @@ CREATE TABLE "OrderEvent" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "OrderEvent_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MetaEventDelivery" (
+    "id" TEXT NOT NULL,
+    "orderId" TEXT NOT NULL,
+    "eventName" TEXT NOT NULL,
+    "eventId" TEXT NOT NULL,
+    "pixelId" TEXT NOT NULL,
+    "pixelName" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'NOT_SENT',
+    "value" INTEGER,
+    "currency" TEXT NOT NULL DEFAULT 'NGN',
+    "testEventCode" TEXT,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "detail" TEXT,
+    "error" TEXT,
+    "sentAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "MetaEventDelivery_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -190,6 +217,12 @@ CREATE INDEX "Order_createdAt_idx" ON "Order"("createdAt");
 -- CreateIndex
 CREATE INDEX "Order_salesPageId_idx" ON "Order"("salesPageId");
 
+-- CreateIndex
+CREATE UNIQUE INDEX "MetaEventDelivery_orderId_eventName_pixelId_key" ON "MetaEventDelivery"("orderId", "eventName", "pixelId");
+
+-- CreateIndex
+CREATE INDEX "MetaEventDelivery_orderId_idx" ON "MetaEventDelivery"("orderId");
+
 -- AddForeignKey
 ALTER TABLE "StaffPageAccess" ADD CONSTRAINT "StaffPageAccess_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
@@ -207,6 +240,12 @@ ALTER TABLE "Order" ADD CONSTRAINT "Order_salesPageId_fkey" FOREIGN KEY ("salesP
 
 -- AddForeignKey
 ALTER TABLE "Order" ADD CONSTRAINT "Order_confirmedById_fkey" FOREIGN KEY ("confirmedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Order" ADD CONSTRAINT "Order_paidById_fkey" FOREIGN KEY ("paidById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MetaEventDelivery" ADD CONSTRAINT "MetaEventDelivery_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "OrderNote" ADD CONSTRAINT "OrderNote_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;

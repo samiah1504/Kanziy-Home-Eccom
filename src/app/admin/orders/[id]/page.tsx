@@ -3,12 +3,30 @@ import Link from 'next/link';
 import { requireUser, accessibleSalesPageIds } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getSettings, whatsappLink } from '@/lib/settings';
-import { formatNaira, STATUS_LABELS, STATUS_STYLES } from '@/lib/utils';
+import { getMetaPixels } from '@/lib/metaPixels';
+import {
+  formatNaira, parseJsonArray, paymentMethodLabel, STATUS_LABELS, STATUS_STYLES, STATUS_TRANSITIONS,
+} from '@/lib/utils';
 import {
   addOrderNote, clearFollowUp, confirmOrder, retryPurchaseEvent,
   setFollowUp, setOrderStatus,
 } from '../actions';
 import CopyForOps from './CopyForOps';
+import MarkPaidDialog from './MarkPaidDialog';
+
+// Secondary status buttons (Confirmed and Mark as Paid have their own).
+const STATUS_BUTTONS: Record<string, { label: string; className: string }> = {
+  NOT_BUYING: { label: 'Not Buying', className: 'border-gray-300 text-gray-700 hover:bg-gray-100' },
+  NOT_REACHABLE: { label: 'Not Reachable', className: 'border-amber-300 text-amber-800 hover:bg-amber-50' },
+  FAILED_DELIVERY: { label: 'Failed Delivery', className: 'border-orange-300 text-orange-800 hover:bg-orange-50' },
+  CANCELLED: { label: 'Cancelled', className: 'border-red-300 text-red-700 hover:bg-red-50' },
+};
+
+const DELIVERY_STYLES: Record<string, string> = {
+  SENT: 'text-green-700',
+  FAILED: 'text-red-700',
+  SENDING: 'text-amber-700',
+};
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +42,8 @@ export default async function OrderDetailPage({
       product: true,
       salesPage: { select: { slug: true } },
       confirmedBy: { select: { name: true } },
+      paidBy: { select: { name: true } },
+      metaDeliveries: { orderBy: [{ eventName: 'asc' }, { createdAt: 'asc' }] },
       notes: { include: { user: { select: { name: true } } }, orderBy: { createdAt: 'desc' } },
     },
   });
@@ -50,13 +70,23 @@ export default async function OrderDetailPage({
     });
   }
 
-  const [events, settings] = await Promise.all([
+  const [events, settings, metaPixels] = await Promise.all([
     db.orderEvent.findMany({
       where: { orderId: order.id },
       orderBy: { createdAt: 'asc' },
     }),
     getSettings(),
+    getMetaPixels(),
   ]);
+
+  const nextStatuses = STATUS_TRANSITIONS[order.status] ?? [];
+  const purchaseDeliveries = order.metaDeliveries.filter((d) => d.eventName === 'Purchase');
+  const leadDeliveries = order.metaDeliveries.filter((d) => d.eventName === 'Lead');
+  const creditedPixelIds = parseJsonArray<string>(order.metaPixelIds);
+  const pixelName = (id: string) => metaPixels.find((c) => c.pixelId === id)?.name ?? 'Pixel';
+  const testModePixels = metaPixels.filter(
+    (c) => c.testEventCode && (creditedPixelIds.includes(c.pixelId) || (order.metaPixelIds === null && c.slot === 1))
+  );
 
   // Pre-filled confirmation message for the "WhatsApp Customer" button.
   const customerWhatsappMessage = [
@@ -82,6 +112,9 @@ export default async function OrderDetailPage({
     `Address: ${order.address}${order.city ? `, ${order.city}` : ''}, ${order.state}`,
     order.customerNote ? `Customer Note: ${order.customerNote}` : null,
     order.confirmedAt ? `Confirmed: ${order.confirmedAt.toLocaleString('en-NG')}` : null,
+    order.paidAt && order.paidAmount !== null
+      ? `Paid: ${formatNaira(order.paidAmount)} by ${paymentMethodLabel(order.paymentMethod)} (${order.paidAt.toLocaleString('en-NG')})`
+      : null,
   ].filter(Boolean).join('\n');
 
   const fmt = (d: Date) =>
@@ -144,6 +177,28 @@ export default async function OrderDetailPage({
                   <div><dt className="inline text-gray-500">Confirmed by: </dt><dd className="inline">{order.confirmedBy.name} · {order.confirmedAt ? fmt(order.confirmedAt) : ''}</dd></div>
                 )}
               </dl>
+              {order.paidAmount !== null && (
+                <>
+                  <h2 className="mb-2 mt-4 text-xs font-bold uppercase tracking-wide text-gold">Payment</h2>
+                  <dl className="space-y-1.5 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm">
+                    <div><dt className="inline text-gray-600">Amount collected: </dt><dd className="inline text-lg font-bold text-emerald-800">{formatNaira(order.paidAmount)}</dd></div>
+                    <div><dt className="inline text-gray-600">Original order value: </dt><dd className="inline">{formatNaira(order.totalValue)}</dd></div>
+                    {order.paidAmount !== order.totalValue && (
+                      <div>
+                        <dt className="inline text-gray-600">Difference: </dt>
+                        <dd className="inline text-amber-800">
+                          {order.paidAmount < order.totalValue ? '−' : '+'}{formatNaira(Math.abs(order.totalValue - order.paidAmount))}
+                        </dd>
+                      </div>
+                    )}
+                    <div><dt className="inline text-gray-600">Payment method: </dt><dd className="inline">{paymentMethodLabel(order.paymentMethod)}</dd></div>
+                    <div>
+                      <dt className="inline text-gray-600">Confirmed by: </dt>
+                      <dd className="inline">{order.paidBy?.name ?? 'Staff'}{order.paidAt ? ` · ${fmt(order.paidAt)}` : ''}</dd>
+                    </div>
+                  </dl>
+                </>
+              )}
               <h2 className="mb-2 mt-4 text-xs font-bold uppercase tracking-wide text-gold">Source</h2>
               <dl className="space-y-1.5 text-sm">
                 <div><dt className="inline text-gray-500">Sales page: </dt>
@@ -203,60 +258,95 @@ export default async function OrderDetailPage({
           <div className="admin-card">
             <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-gold">Actions</h2>
             <div className="space-y-2">
-              <form action={confirmOrder.bind(null, order.id)}>
-                <button
-                  type="submit"
-                  disabled={order.status === 'CONFIRMED'}
-                  className="w-full rounded-md bg-green-600 px-4 py-3 text-sm font-bold uppercase tracking-wide text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {order.status === 'CONFIRMED' ? '✓ Order Confirmed' : 'Confirm Order'}
-                </button>
-              </form>
-              <form action={setOrderStatus.bind(null, order.id, 'NOT_BUYING')}>
-                <button type="submit" className="w-full rounded-md border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100">
-                  Not Buying
-                </button>
-              </form>
-              <form action={setOrderStatus.bind(null, order.id, 'NOT_REACHABLE')}>
-                <button type="submit" className="w-full rounded-md border border-amber-300 px-4 py-2.5 text-sm font-semibold text-amber-800 hover:bg-amber-50">
-                  Not Reachable
-                </button>
-              </form>
-              <form action={setOrderStatus.bind(null, order.id, 'CANCELLED')}>
-                <button type="submit" className="w-full rounded-md border border-red-300 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50">
-                  Cancelled
-                </button>
-              </form>
+              {nextStatuses.length === 0 && (
+                <p className="rounded-md bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">
+                  ✓ Paid — this order is complete.
+                </p>
+              )}
+              {nextStatuses.includes('CONFIRMED') && (
+                <form action={confirmOrder.bind(null, order.id)}>
+                  <button
+                    type="submit"
+                    className="w-full rounded-md bg-green-600 px-4 py-3 text-sm font-bold uppercase tracking-wide text-white hover:bg-green-700"
+                  >
+                    Confirmed
+                  </button>
+                </form>
+              )}
+              {nextStatuses.includes('PAID') && (
+                <MarkPaidDialog orderId={order.id} productName={order.productName} orderValue={order.totalValue} />
+              )}
+              {nextStatuses
+                .filter((st) => STATUS_BUTTONS[st])
+                .map((st) => (
+                  <form key={st} action={setOrderStatus.bind(null, order.id, st)}>
+                    <button
+                      type="submit"
+                      className={`w-full rounded-md border px-4 py-2.5 text-sm font-semibold ${STATUS_BUTTONS[st].className}`}
+                    >
+                      {STATUS_BUTTONS[st].label}
+                    </button>
+                  </form>
+                ))}
             </div>
-          </div>
-
-          {/* Meta Purchase event state */}
-          <div className="admin-card">
-            <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-gold">Meta Purchase Event</h2>
-            {settings.metaTestEventCode && (
-              <p className="mb-3 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
-                ⚠ <strong>Test Event Code is active</strong> in Settings. Server events (including Purchase)
-                go only to the Test Events tab in Events Manager and are NOT counted as real conversions.
-                Clear it in Admin → Settings for live tracking.
+            {order.status === 'CONFIRMED' && (
+              <p className="mt-3 text-xs text-gray-400">
+                Mark as Paid once the customer has paid. Only that sends the Purchase event to Meta.
               </p>
             )}
-            <p className="text-sm">
-              Status:{' '}
-              <span className={`font-semibold ${
-                order.purchaseEventStatus === 'SENT' ? 'text-green-700'
-                : order.purchaseEventStatus === 'FAILED' ? 'text-red-700'
-                : 'text-gray-600'
-              }`}>
-                {order.purchaseEventStatus.replace('_', ' ')}
-              </span>
-            </p>
-            {order.purchaseEventSentAt && (
-              <p className="mt-1 text-xs text-gray-500">Sent {fmt(order.purchaseEventSentAt)}</p>
+          </div>
+
+          {/* Meta events state */}
+          <div className="admin-card">
+            <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-gold">Meta Purchase Event</h2>
+            {testModePixels.length > 0 && (
+              <p className="mb-3 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800">
+                ⚠ <strong>Test Event Code is active</strong> for {testModePixels.map((c) => c.name).join(', ')} in
+                Settings. Their server events (including Purchase) go only to the Test Events tab in Events Manager
+                and are NOT counted as real conversions.
+              </p>
             )}
-            {order.purchaseEventError && (
+            {order.status !== 'PAID' ? (
+              <p className="text-sm text-gray-600">
+                {order.purchaseEventStatus === 'SENT'
+                  ? 'Already sent when this order was confirmed (previous workflow).'
+                  : 'Not sent — Purchase is sent only when the order is marked Paid.'}
+              </p>
+            ) : purchaseDeliveries.length === 0 ? (
+              <p className="text-sm">
+                Status:{' '}
+                <span className={`font-semibold ${DELIVERY_STYLES[order.purchaseEventStatus] ?? 'text-gray-600'}`}>
+                  {order.purchaseEventStatus.replace('_', ' ')}
+                </span>
+                {order.purchaseEventSentAt && (
+                  <span className="block text-xs text-gray-500">Sent {fmt(order.purchaseEventSentAt)}</span>
+                )}
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {purchaseDeliveries.map((d) => (
+                  <li key={d.id} className="rounded-md bg-gray-50 p-2 text-sm">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-navy">{d.pixelName ?? pixelName(d.pixelId)}</span>
+                      <span className={`text-xs font-semibold ${DELIVERY_STYLES[d.status] ?? 'text-gray-600'}`}>
+                        {d.status.replace('_', ' ')}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      Pixel {d.pixelId} · {formatNaira(d.value ?? 0)} {d.currency}
+                      {d.sentAt ? ` · sent ${fmt(d.sentAt)}` : ''}
+                    </p>
+                    {d.status !== 'SENT' && d.error && (
+                      <p className="mt-1 rounded bg-red-50 p-1.5 text-xs text-red-700">{d.error}</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {order.status === 'PAID' && purchaseDeliveries.length === 0 && order.purchaseEventError && (
               <p className="mt-2 rounded bg-red-50 p-2 text-xs text-red-700">{order.purchaseEventError}</p>
             )}
-            {order.status === 'CONFIRMED' &&
+            {order.status === 'PAID' &&
               ['FAILED', 'SKIPPED', 'SENDING', 'NOT_SENT'].includes(order.purchaseEventStatus) && (
                 <form action={retryPurchaseEvent.bind(null, order.id)} className="mt-3">
                   <button type="submit" className="btn-navy w-full py-2 text-xs">
@@ -265,8 +355,17 @@ export default async function OrderDetailPage({
                 </form>
               )}
             <p className="mt-3 text-xs text-gray-400">
-              Purchase fires once per order — duplicate sends are blocked automatically.
+              Purchase is sent only when the order is marked Paid, with the amount collected, once per Pixel.
+              A retry only goes to Pixels that have not received it.
             </p>
+            {leadDeliveries.length > 0 && (
+              <p className="mt-3 border-t border-gray-100 pt-3 text-xs text-gray-500">
+                Lead:{' '}
+                {leadDeliveries
+                  .map((d) => `${d.pixelName ?? pixelName(d.pixelId)} — ${d.status.toLowerCase().replace('_', ' ')}`)
+                  .join(' · ')}
+              </p>
+            )}
           </div>
 
           {/* Follow-up */}

@@ -24,25 +24,40 @@ function readCookie(name: string): string | undefined {
   return match ? decodeURIComponent(match[1]) : undefined;
 }
 
+const AD_KEYS = ['utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm', 'fbclid', 'gclid'] as const;
+
+function hasAdParams(a: Attribution) {
+  return AD_KEYS.some((k) => !!a[k]);
+}
+
+/**
+ * First-touch attribution for the session: the first page visited (and its
+ * ad parameters) is kept for the whole order journey, so later page visits
+ * never overwrite it. The one exception is a session that began without any
+ * ad parameters and then arrives from an ad: that ad click becomes the
+ * attribution, since it is the visitor's first advertising touch.
+ */
 export function captureAttribution() {
   try {
     const params = new URLSearchParams(window.location.search);
     const existing: Attribution = JSON.parse(
       sessionStorage.getItem(KEY) || '{}'
     );
-    const next: Attribution = {
-      ...existing,
-      utmSource: params.get('utm_source') || existing.utmSource,
-      utmMedium: params.get('utm_medium') || existing.utmMedium,
-      utmCampaign: params.get('utm_campaign') || existing.utmCampaign,
-      utmContent: params.get('utm_content') || existing.utmContent,
-      utmTerm: params.get('utm_term') || existing.utmTerm,
-      fbclid: params.get('fbclid') || existing.fbclid,
-      gclid: params.get('gclid') || existing.gclid,
-      landingUrl: existing.landingUrl || window.location.href,
-      referrer: existing.referrer || document.referrer || undefined,
+    const incoming: Attribution = {
+      utmSource: params.get('utm_source') || undefined,
+      utmMedium: params.get('utm_medium') || undefined,
+      utmCampaign: params.get('utm_campaign') || undefined,
+      utmContent: params.get('utm_content') || undefined,
+      utmTerm: params.get('utm_term') || undefined,
+      fbclid: params.get('fbclid') || undefined,
+      gclid: params.get('gclid') || undefined,
+      landingUrl: window.location.href,
+      referrer: document.referrer || undefined,
     };
-    sessionStorage.setItem(KEY, JSON.stringify(next));
+    const firstVisit = !existing.landingUrl;
+    if (firstVisit || (!hasAdParams(existing) && hasAdParams(incoming))) {
+      sessionStorage.setItem(KEY, JSON.stringify(incoming));
+    }
   } catch {
     // storage unavailable — attribution is best-effort
   }

@@ -1,6 +1,6 @@
 import { requireRole } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { formatNaira } from '@/lib/utils';
+import { formatNaira, REACHED_CONFIRMATION } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +23,7 @@ export default async function AnalyticsPage() {
         salesPageId: true,
         status: true,
         totalValue: true,
+        paidAmount: true,
         confirmedById: true,
       },
     }),
@@ -67,20 +68,24 @@ export default async function AnalyticsPage() {
               <th className="px-4 py-3">Lead Conv.</th>
               <th className="px-4 py-3">Confirmed</th>
               <th className="px-4 py-3">Conf. Rate</th>
+              <th className="px-4 py-3">Paid</th>
               <th className="px-4 py-3">Not Buying</th>
               <th className="px-4 py-3">Not Reachable</th>
+              <th className="px-4 py-3">Failed Delivery</th>
               <th className="px-4 py-3">Cancelled</th>
-              <th className="px-4 py-3">Confirmed Value</th>
+              <th className="px-4 py-3">Collected</th>
             </tr>
           </thead>
           <tbody>
             {pages.map((p) => {
               const list = byPage.get(p.id) ?? [];
               const count = (s: string) => list.filter((o) => o.status === s).length;
-              const confirmed = count('CONFIRMED');
+              // Confirmed = every order that passed confirmation (incl. paid
+              // and failed deliveries); Collected = amounts actually paid.
+              const confirmed = list.filter((o) => REACHED_CONFIRMATION.includes(o.status)).length;
               const value = list
-                .filter((o) => o.status === 'CONFIRMED')
-                .reduce((sum, o) => sum + o.totalValue, 0);
+                .filter((o) => o.status === 'PAID')
+                .reduce((sum, o) => sum + (o.paidAmount ?? 0), 0);
               return (
                 <tr key={p.id} className="border-b border-gray-100">
                   <td className="px-4 py-3 font-semibold text-navy">{p.product.name}</td>
@@ -89,8 +94,10 @@ export default async function AnalyticsPage() {
                   <td className="px-4 py-3">{pct(list.length, p.views)}</td>
                   <td className="px-4 py-3 text-green-700">{confirmed}</td>
                   <td className="px-4 py-3">{pct(confirmed, list.length)}</td>
+                  <td className="px-4 py-3 text-emerald-700">{count('PAID')}</td>
                   <td className="px-4 py-3">{count('NOT_BUYING')}</td>
                   <td className="px-4 py-3">{count('NOT_REACHABLE')}</td>
+                  <td className="px-4 py-3">{count('FAILED_DELIVERY')}</td>
                   <td className="px-4 py-3">{count('CANCELLED')}</td>
                   <td className="px-4 py-3 font-medium">{formatNaira(value)}</td>
                 </tr>

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { getMetaPixels } from '@/lib/metaPixels';
 import { parseJsonArray, TEMPLATES } from '@/lib/utils';
 import type { Faq, Testimonial } from '@/components/sales/types';
 import MediaUploader, { type MediaItem } from '@/components/admin/MediaUploader';
@@ -20,6 +21,7 @@ export default async function EditSalesPagePage({
     include: { product: { select: { id: true, name: true } } },
   });
   if (!page) notFound();
+  const configuredPixels = (await getMetaPixels()).filter((p) => p.pixelId);
 
   const testimonials = parseJsonArray<Testimonial>(page.testimonials)
     .map((t) => [t.name, t.location ?? '', t.rating ?? 5, t.text].join(' | '))
@@ -70,6 +72,40 @@ export default async function EditSalesPagePage({
               </select>
             </div>
           </div>
+        </div>
+
+        <div className="admin-card space-y-3">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-gold">Meta Pixels on This Page</h2>
+          {configuredPixels.length === 0 ? (
+            <p className="text-sm text-gray-500">No Meta Pixels are set up yet. Add them in Admin → Settings.</p>
+          ) : (
+            <>
+              <input type="hidden" name="metaPixelsSection" value="1" />
+              <div className="space-y-1.5 text-sm">
+                {configuredPixels.map((p) => (
+                  <label key={p.slot} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      name="metaPixelSlots"
+                      value={p.slot}
+                      defaultChecked={p.allSalesPages || p.salesPageIds.includes(page.id)}
+                      disabled={p.allSalesPages}
+                      className="h-4 w-4"
+                    />
+                    <span>
+                      {p.name} <span className="text-xs text-gray-400">({p.pixelId})</span>
+                      {p.allSalesPages && <span className="text-xs text-gray-500"> — on all sales pages (change in Settings)</span>}
+                      {!p.enabled && <span className="text-xs text-amber-700"> — switched off in Settings</span>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-gray-400">
+                Visitors to this page are tracked on the ticked Pixel(s). Orders from visitors who first landed here
+                send their Lead and Purchase to these Pixel(s).
+              </p>
+            </>
+          )}
         </div>
 
         <div className="admin-card space-y-4">

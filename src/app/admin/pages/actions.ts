@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { getMetaPixels, saveMetaPixels } from '@/lib/metaPixels';
 import { slugify, TEMPLATES } from '@/lib/utils';
 
 function lines(value: FormDataEntryValue | null): string {
@@ -117,6 +118,18 @@ export async function updateSalesPage(id: string, formData: FormData) {
       faqs: faqLines(formData.get('faqs')),
     },
   });
+
+  // Meta Pixel assignment for this page (stored with the Pixel settings).
+  if (formData.get('metaPixelsSection')) {
+    const ticked = new Set(formData.getAll('metaPixelSlots').map(String));
+    const pixels = await getMetaPixels();
+    for (const p of pixels) {
+      if (p.allSalesPages || !p.pixelId) continue;
+      const others = p.salesPageIds.filter((pageId) => pageId !== id);
+      p.salesPageIds = ticked.has(String(p.slot)) ? [...others, id] : others;
+    }
+    await saveMetaPixels(pixels);
+  }
 
   revalidatePath('/');
   revalidatePath(`/products/${slug}`);

@@ -10,7 +10,7 @@ export default async function AdminDashboard() {
   const pageIds = await accessibleSalesPageIds(user);
   const scope = pageIds === null ? {} : { salesPageId: { in: pageIds } };
 
-  const [byStatus, followUpsDue, confirmedAgg, topPages, recentOrders] =
+  const [byStatus, followUpsDue, confirmedAgg, paidAgg, topPages, recentOrders] =
     await Promise.all([
       db.order.groupBy({ by: ['status'], where: scope, _count: { _all: true } }),
       db.order.findMany({
@@ -23,9 +23,13 @@ export default async function AdminDashboard() {
         where: { ...scope, status: 'CONFIRMED' },
         _sum: { totalValue: true },
       }),
+      db.order.aggregate({
+        where: { ...scope, status: 'PAID' },
+        _sum: { paidAmount: true },
+      }),
       db.order.groupBy({
         by: ['salesPageId'],
-        where: { ...scope, status: 'CONFIRMED' },
+        where: { ...scope, status: { in: ['CONFIRMED', 'PAID'] } },
         _count: { _all: true },
         _sum: { totalValue: true },
         orderBy: { _count: { salesPageId: 'desc' } },
@@ -51,8 +55,10 @@ export default async function AdminDashboard() {
   const stats = [
     { label: 'New Orders', value: counts.NEW ?? 0, style: 'text-blue-700' },
     { label: 'Confirmed', value: counts.CONFIRMED ?? 0, style: 'text-green-700' },
+    { label: 'Paid', value: counts.PAID ?? 0, style: 'text-emerald-700' },
     { label: 'Not Buying', value: counts.NOT_BUYING ?? 0, style: 'text-gray-600' },
     { label: 'Not Reachable', value: counts.NOT_REACHABLE ?? 0, style: 'text-amber-700' },
+    { label: 'Failed Delivery', value: counts.FAILED_DELIVERY ?? 0, style: 'text-orange-700' },
     { label: 'Cancelled', value: counts.CANCELLED ?? 0, style: 'text-red-700' },
     { label: 'Follow-ups Due', value: followUpsDue.length, style: 'text-gold' },
   ];
@@ -61,7 +67,7 @@ export default async function AdminDashboard() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy">Dashboard</h1>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-8">
         {stats.map((s) => (
           <div key={s.label} className="admin-card text-center">
             <p className={`text-3xl font-extrabold ${s.style}`}>{s.value}</p>
@@ -70,12 +76,20 @@ export default async function AdminDashboard() {
         ))}
       </div>
 
-      <div className="admin-card flex items-center justify-between">
-        <div>
-          <p className="text-sm text-gray-500">Confirmed Sales Value</p>
-          <p className="text-3xl font-extrabold text-navy">
-            {formatNaira(confirmedAgg._sum.totalValue ?? 0)}
-          </p>
+      <div className="admin-card flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap gap-8">
+          <div>
+            <p className="text-sm text-gray-500">Collected (Paid Orders)</p>
+            <p className="text-3xl font-extrabold text-emerald-700">
+              {formatNaira(paidAgg._sum.paidAmount ?? 0)}
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-500">Awaiting Delivery (Confirmed)</p>
+            <p className="text-3xl font-extrabold text-navy">
+              {formatNaira(confirmedAgg._sum.totalValue ?? 0)}
+            </p>
+          </div>
         </div>
         <Link href="/admin/orders" className="btn-navy">View Orders</Link>
       </div>
@@ -106,7 +120,7 @@ export default async function AdminDashboard() {
         </div>
 
         <div className="admin-card">
-          <h2 className="mb-4 font-bold text-navy">Top Performing Pages (Confirmed)</h2>
+          <h2 className="mb-4 font-bold text-navy">Top Performing Pages (Confirmed &amp; Paid)</h2>
           {topPages.length === 0 ? (
             <p className="text-sm text-gray-500">No confirmed orders yet.</p>
           ) : (

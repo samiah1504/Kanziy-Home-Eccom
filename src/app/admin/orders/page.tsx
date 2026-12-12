@@ -105,7 +105,12 @@ export default async function OrdersPage({
                   {o.productName}
                   {o.selectedColor ? <span className="text-gold"> — {o.selectedColor}</span> : ''} × {o.quantity}
                 </td>
-                <td className="px-4 py-3 font-medium">{formatNaira(o.totalValue)}</td>
+                <td className="px-4 py-3 font-medium">
+                  {formatNaira(o.totalValue)}
+                  {o.paidAmount !== null && o.paidAmount !== o.totalValue && (
+                    <span className="block text-xs font-normal text-emerald-700">Paid {formatNaira(o.paidAmount)}</span>
+                  )}
+                </td>
                 <td className="px-4 py-3 capitalize text-gray-600">{o.trafficSource ?? '—'}</td>
                 <td className="px-4 py-3">
                   <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[o.status]}`}>

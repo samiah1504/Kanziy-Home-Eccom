@@ -2,14 +2,20 @@
 //
 // Browser Pixel events fire from <MetaPixel/> with an eventID; the matching
 // server event is sent here with the same event_id so Meta deduplicates the
-// pair. Purchase has no browser counterpart — it fires server-side only, when
-// Customer Support confirms an order (see confirmOrder in order actions),
-// guarded so it can never be sent twice for the same order.
+// pair. Each call goes to one Pixel with that Pixel's own token and test
+// event code (see lib/metaPixels). Purchase has no browser counterpart — it
+// fires server-side only, when Support marks an order PAID (see markOrderPaid
+// in order actions), guarded per Pixel so it can never be sent twice.
 
 import { createHash, randomUUID } from 'crypto';
-import { getSettings } from './settings';
+import type { MetaPixelConfig } from './metaPixels';
 
 const GRAPH_URL = process.env.META_GRAPH_URL || 'https://graph.facebook.com/v19.0';
+// Customers wait on Lead during order submission — never let a slow Meta
+// response hold them up for long. A timed-out send is recorded as FAILED.
+const SEND_TIMEOUT_MS = 8000;
+
+export type MetaEventName = 'ViewContent' | 'InitiateCheckout' | 'Lead' | 'Purchase';
 
 export type CapiUserData = {
   phone?: string | null;
@@ -39,8 +45,8 @@ export function newEventId() {
   return randomUUID();
 }
 
-export async function sendMetaEvent(params: {
-  eventName: 'ViewContent' | 'Lead' | 'Purchase';
+export type MetaEventParams = {
+  eventName: MetaEventName;
   eventId: string;
   eventSourceUrl?: string | null;
   value?: number;
@@ -48,12 +54,17 @@ export async function sendMetaEvent(params: {
   contentIds?: string[];
   contentName?: string;
   userData?: CapiUserData;
-}): Promise<CapiResult> {
-  const settings = await getSettings();
-  if (!settings.metaPixelId || !settings.metaCapiToken) {
+};
+
+/** Send one server event to one Pixel. */
+export async function sendMetaEvent(
+  pixel: Pick<MetaPixelConfig, 'pixelId' | 'accessToken' | 'testEventCode'>,
+  params: MetaEventParams
+): Promise<CapiResult> {
+  if (!pixel.pixelId || !pixel.accessToken) {
     return {
       status: 'SKIPPED',
-      reason: 'Meta Pixel ID / CAPI token not configured',
+      reason: `Meta Pixel ${pixel.pixelId || '(no ID)'}: Conversions API access token not configured`,
     };
   }
 
@@ -85,18 +96,19 @@ export async function sendMetaEvent(params: {
   event.custom_data = custom_data;
 
   const body: Record<string, unknown> = { data: [event] };
-  if (settings.metaTestEventCode) {
-    body.test_event_code = settings.metaTestEventCode;
+  if (pixel.testEventCode) {
+    body.test_event_code = pixel.testEventCode;
   }
 
   try {
     const res = await fetch(
-      `${GRAPH_URL}/${settings.metaPixelId}/events?access_token=${encodeURIComponent(settings.metaCapiToken)}`,
+      `${GRAPH_URL}/${encodeURIComponent(pixel.pixelId)}/events?access_token=${encodeURIComponent(pixel.accessToken)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         cache: 'no-store',
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       }
     );
     if (!res.ok) {
@@ -120,8 +132,8 @@ export async function sendMetaEvent(params: {
         error: `Meta accepted the request but recorded 0 events (fbtrace_id ${receipt.fbtrace_id ?? 'n/a'})`,
       };
     }
-    const testWarning = settings.metaTestEventCode
-      ? ` — TEST MODE (test_event_code "${settings.metaTestEventCode}"): visible ONLY in Events Manager → Test Events tab, NOT counted as a real conversion. Clear the Test Event Code in Admin → Settings for live tracking.`
+    const testWarning = pixel.testEventCode
+      ? ` — TEST MODE (test_event_code "${pixel.testEventCode}"): visible ONLY in Events Manager → Test Events tab, NOT counted as a real conversion. Clear this Pixel's Test Event Code in Admin → Settings for live tracking.`
       : '';
     return {
       status: 'SENT',
@@ -130,4 +142,14 @@ export async function sendMetaEvent(params: {
   } catch (err) {
     return { status: 'FAILED', error: String(err).slice(0, 500) };
   }
+}
+
+/** Send the same event (same event_id) to several Pixels in parallel. */
+export async function sendMetaEventToPixels(
+  pixels: Pick<MetaPixelConfig, 'pixelId' | 'accessToken' | 'testEventCode'>[],
+  params: MetaEventParams
+) {
+  return Promise.all(
+    pixels.map(async (pixel) => ({ pixel, result: await sendMetaEvent(pixel, params) }))
+  );
 }

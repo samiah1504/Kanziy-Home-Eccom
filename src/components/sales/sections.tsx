@@ -266,7 +266,7 @@ export function FaqSection({ faqs }: { faqs: Faq[] }) {
 /**
  * Secondary contact line: "Have a question? Chat with us on WhatsApp".
  * Deliberately quiet — the primary action everywhere is ORDER NOW, which
- * feeds the order form → Lead → confirmation → Purchase funnel.
+ * feeds the order form → Lead → confirmation → paid → Purchase funnel.
  */
 export function WhatsAppSecondary({
   whatsapp,

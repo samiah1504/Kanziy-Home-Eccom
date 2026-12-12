@@ -63,7 +63,13 @@ Staff portal: `/login` → `/admin`.
   canonical URLs, sitemap.xml, robots.txt
 
 **Orders & Customer Support**
-- Statuses: New → Confirmed / Not Buying / Not Reachable / Cancelled
+- Statuses: New Order → Confirmed / Not Buying / Not Reachable / Cancelled;
+  Confirmed → Paid / Failed Delivery / Cancelled. Only valid moves are offered
+  (and enforced server-side); Paid is final
+- Mark as Paid opens a payment confirmation: the actual amount collected
+  (editable, stored separately from the original order value), payment
+  method (Cash / Bank Transfer / POS / Other), with the staff member and time
+  recorded
 - One-click contact (call / WhatsApp with prefilled message)
 - Internal notes (never customer-visible), follow-up scheduling with a
   due list on the dashboard, automatic activity timeline on every order
@@ -73,14 +79,25 @@ Staff portal: `/login` → `/admin`.
 **Tracking**
 - Attribution captured per order: UTM set, `fbclid`, `gclid`, `_fbp`,
   `_fbc`, landing URL, referrer, user agent, IP, derived traffic source
+- Up to **4 independent Meta Pixels** (Admin → Settings), each with its own
+  Conversions API token and test event code, assigned to the main website
+  and/or specific sales pages (also editable per page in the sales-page
+  editor). Each page loads and fires only its assigned Pixel(s)
 - Meta Pixel (browser) + Conversions API (server) with shared event IDs
-  for deduplication: `PageView` + `ViewContent` on page load, `Lead` on
-  order submit
-- **`Purchase` fires only when Customer Support confirms an order** —
-  never on view, submit, not-reachable, not-buying or cancel
-- Duplicate-Purchase protection: the send is claimed atomically in the DB,
-  the event ID is generated once and reused, failures are recorded with a
-  visible retry button (no silent duplicates, no silent losses)
+  for deduplication: `PageView` + `ViewContent` on page load,
+  `InitiateCheckout` when the visitor starts filling the order form, `Lead`
+  on order submit
+- First-touch attribution: the session's original landing page and ad
+  parameters are kept through the journey; `Lead` and `Purchase` go to the
+  Pixel(s) of that landing page, snapshotted on the order
+- **`Purchase` fires only when Support marks an order Paid**, with the amount
+  actually collected (NGN) — never on confirm, view, submit, not-reachable,
+  not-buying, failed delivery or cancel
+- Duplicate-Purchase protection: one delivery record per order per Pixel
+  (`MetaEventDelivery`, unique), claimed atomically; the event ID and value
+  are fixed once, and retries only go to Pixels that have not received it.
+  Failures are recorded with a visible retry button (no silent duplicates,
+  no silent losses)
 
 **Admin**
 - Role-based access enforced server-side (middleware + per-action checks):
@@ -93,7 +110,8 @@ Staff portal: `/login` → `/admin`.
   selling points, testimonials, delivery photos, FAQs, CTA text
 - Analytics: per-page views, orders, lead conversion, confirmation rate,
   status breakdown, confirmed value; staff performance
-- Settings: phone, WhatsApp, Meta Pixel ID, CAPI token, test event code
+- Settings: phone, WhatsApp, up to 4 Meta Pixels (ID, CAPI token, test event
+  code, page assignment)
 
 ## Configuration
 
@@ -113,8 +131,15 @@ on the order for Customer Support), and separate delivery/project videos per
 sales page. Existing URL-based media keeps working; `migration-media-and-colours.sql`
 upgrades a pre-existing database.
 
-Until a Pixel ID + CAPI token are configured, server events are recorded as
-**SKIPPED** on each order (with a retry button) instead of being silently
+**Paid status & multiple Meta Pixels**: `migration-paid-status-and-multi-pixel.sql`
+upgrades a pre-existing database (adds payment/attribution columns to
+`Order` and the `MetaEventDelivery` table; additive only). Run it in the
+Supabase SQL Editor **before** deploying that version of the code. Until
+Pixels are saved in the new Settings screen, the original single Pixel keeps
+firing everywhere as Pixel 1.
+
+Until a Pixel ID + CAPI token are configured, Purchase events are recorded
+as **SKIPPED** on each order (with a retry button) instead of being silently
 dropped.
 
 ## Production notes (Vercel + Supabase)

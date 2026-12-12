@@ -53,8 +53,10 @@ export function deriveTrafficSource(a: {
 export const ORDER_STATUSES = [
   'NEW',
   'CONFIRMED',
+  'PAID',
   'NOT_BUYING',
   'NOT_REACHABLE',
+  'FAILED_DELIVERY',
   'CANCELLED',
 ] as const;
 
@@ -63,18 +65,56 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const STATUS_LABELS: Record<string, string> = {
   NEW: 'New Order',
   CONFIRMED: 'Confirmed',
+  PAID: 'Paid',
   NOT_BUYING: 'Not Buying',
   NOT_REACHABLE: 'Not Reachable',
+  FAILED_DELIVERY: 'Failed Delivery',
   CANCELLED: 'Cancelled',
 };
 
 export const STATUS_STYLES: Record<string, string> = {
   NEW: 'bg-blue-50 text-blue-800 border-blue-200',
   CONFIRMED: 'bg-green-50 text-green-800 border-green-200',
+  PAID: 'bg-emerald-600 text-white border-emerald-700',
   NOT_BUYING: 'bg-gray-100 text-gray-700 border-gray-200',
   NOT_REACHABLE: 'bg-amber-50 text-amber-800 border-amber-200',
+  FAILED_DELIVERY: 'bg-orange-50 text-orange-800 border-orange-200',
   CANCELLED: 'bg-red-50 text-red-700 border-red-200',
 };
+
+/**
+ * Status workflow: which statuses Support can move an order to from each
+ * status. Enforced server-side in the order actions; the order page shows
+ * one button per allowed move. PAID is final — the Purchase event has been
+ * reported to Meta.
+ */
+export const STATUS_TRANSITIONS: Record<string, OrderStatus[]> = {
+  NEW: ['CONFIRMED', 'NOT_BUYING', 'NOT_REACHABLE', 'CANCELLED'],
+  NOT_REACHABLE: ['CONFIRMED', 'NOT_BUYING', 'CANCELLED'],
+  NOT_BUYING: ['CONFIRMED', 'NOT_REACHABLE', 'CANCELLED'],
+  CONFIRMED: ['PAID', 'FAILED_DELIVERY', 'CANCELLED'],
+  FAILED_DELIVERY: ['CONFIRMED', 'CANCELLED'], // re-confirm to re-attempt delivery
+  CANCELLED: ['CONFIRMED'], // reopen
+  PAID: [],
+};
+
+export function canTransition(from: string, to: string) {
+  return (STATUS_TRANSITIONS[from] ?? []).includes(to as OrderStatus);
+}
+
+/** Orders that passed Support confirmation (for confirmation-rate stats). */
+export const REACHED_CONFIRMATION = ['CONFIRMED', 'PAID', 'FAILED_DELIVERY'];
+
+export const PAYMENT_METHODS = [
+  { id: 'CASH', label: 'Cash' },
+  { id: 'BANK_TRANSFER', label: 'Bank Transfer' },
+  { id: 'POS', label: 'POS' },
+  { id: 'OTHER', label: 'Other' },
+] as const;
+
+export function paymentMethodLabel(id: string | null | undefined) {
+  return PAYMENT_METHODS.find((m) => m.id === id)?.label ?? id ?? '—';
+}
 
 export const TEMPLATES = [
   { id: 'clean', name: 'Template A — Clean / Premium' },

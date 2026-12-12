@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { db } from '@/lib/db';
 import { getSettings, whatsappLink } from '@/lib/settings';
+import { getMetaPixels, pixelIdsOf, pixelsForMainSite } from '@/lib/metaPixels';
 import { formatNaira, parseJsonArray } from '@/lib/utils';
 import SiteHeader from '@/components/site/SiteHeader';
 import SiteFooter from '@/components/site/SiteFooter';
@@ -12,7 +13,7 @@ import MediaProtection from '@/components/site/MediaProtection';
 export const revalidate = 60;
 
 export default async function HomePage() {
-  const [settings, products] = await Promise.all([
+  const [settings, products, metaPixels] = await Promise.all([
     getSettings(),
     db.product.findMany({
       where: {
@@ -23,6 +24,7 @@ export default async function HomePage() {
       include: { salesPage: { select: { slug: true, deliveryPhotos: true } } },
       orderBy: [{ featured: 'desc' }, { updatedAt: 'desc' }],
     }),
+    getMetaPixels(),
   ]);
 
   const featured = products.filter((p) => p.featured);
@@ -42,7 +44,7 @@ export default async function HomePage() {
 
   return (
     <>
-      <MetaPixel pixelId={settings.metaPixelId} />
+      <MetaPixel pixelIds={pixelIdsOf(pixelsForMainSite(metaPixels))} />
       <MediaProtection />
       <SiteHeader phone={settings.phone} whatsapp={settings.whatsapp} />
       <main>

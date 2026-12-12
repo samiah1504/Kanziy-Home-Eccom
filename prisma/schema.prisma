@@ -29,6 +29,7 @@ model User {
   notes        OrderNote[]
   orderEvents  OrderEvent[]
   confirmedOrders Order[]        @relation("ConfirmedBy")
+  paidOrders   Order[]           @relation("PaidBy")
   createdAt    DateTime          @default(now())
 }
 
@@ -106,8 +107,9 @@ model SalesPage {
 
 // ── Orders ──────────────────────────────────────────────────────────────────
 
-// status: NEW | CONFIRMED | NOT_BUYING | NOT_REACHABLE | CANCELLED
-// purchaseEventStatus: NOT_SENT | SENT | FAILED | SKIPPED
+// status: NEW | CONFIRMED | PAID | NOT_BUYING | NOT_REACHABLE | FAILED_DELIVERY | CANCELLED
+// purchaseEventStatus: NOT_SENT | SENDING | SENT | FAILED | SKIPPED — summary
+// across the order's per-Pixel Purchase deliveries (see MetaEventDelivery).
 model Order {
   id          String     @id @default(cuid())
   ref         String     @unique // e.g. KZ-84213
@@ -140,6 +142,15 @@ model Order {
   followUpAt    DateTime?
   followUpNote  String?
 
+  // payment (Pay on Delivery) — totalValue above stays the original order
+  // value; paidAmount is what was actually collected and is the value sent
+  // with the Meta Purchase event.
+  paidAmount    Int?
+  paymentMethod String? // CASH | BANK_TRANSFER | POS | OTHER
+  paidAt        DateTime?
+  paidById      String?
+  paidBy        User?     @relation("PaidBy", fields: [paidById], references: [id])
+
   // attribution (captured at submit time, kept for the life of the order)
   trafficSource String? // meta | instagram | google | organic | direct | referral
   utmSource     String?
@@ -156,15 +167,20 @@ model Order {
   userAgent     String?
   ip            String?
 
-  // Meta events — Lead fires on submit; Purchase only on confirmation, once.
+  // Meta events — Lead fires on submit; Purchase only when marked PAID, once
+  // per Pixel. metaPixelIds snapshots (JSON string[]) the Pixel(s) assigned
+  // to the visitor's original landing page, so later assignment changes never
+  // redirect this order's Purchase. Null on orders placed before multi-Pixel.
+  metaPixelIds         String?
   leadEventId          String?
   purchaseEventId      String?
   purchaseEventStatus  String    @default("NOT_SENT")
   purchaseEventSentAt  DateTime?
   purchaseEventError   String?
 
-  notes  OrderNote[]
-  events OrderEvent[]
+  notes          OrderNote[]
+  events         OrderEvent[]
+  metaDeliveries MetaEventDelivery[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -195,6 +211,34 @@ model OrderEvent {
   type      String // SUBMITTED | VIEWED | STATUS_CHANGED | NOTE_ADDED | FOLLOW_UP_SET | FOLLOW_UP_CLEARED | PURCHASE_EVENT_SENT | PURCHASE_EVENT_FAILED | LEAD_EVENT_SENT | COPIED_FOR_OPS
   message   String
   createdAt DateTime @default(now())
+}
+
+// One row per Meta Pixel per server event (Lead, Purchase) for an order: the
+// per-Pixel send claim and delivery record. The unique key is what makes a
+// duplicate Purchase to the same Pixel impossible; value is fixed when the row
+// is created, so retries always resend the same amount and event_id.
+// status: NOT_SENT | SENDING | SENT | FAILED | SKIPPED
+model MetaEventDelivery {
+  id            String    @id @default(cuid())
+  orderId       String
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  eventName     String // Lead | Purchase
+  eventId       String // shared by all Pixels for this order+event (Meta dedup key)
+  pixelId       String // Meta Pixel ID the event is for
+  pixelName     String? // admin label at the time of sending
+  status        String    @default("NOT_SENT")
+  value         Int?
+  currency      String    @default("NGN")
+  testEventCode String?
+  attempts      Int       @default(0)
+  detail        String? // Meta receipt (events_received, fbtrace_id)
+  error         String?
+  sentAt        DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([orderId, eventName, pixelId])
+  @@index([orderId])
 }
 
 // Key/value system settings (phone, WhatsApp, Meta pixel config, …).
