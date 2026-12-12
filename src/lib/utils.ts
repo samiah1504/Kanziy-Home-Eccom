@@ -102,6 +102,12 @@ export function canTransition(from: string, to: string) {
   return (STATUS_TRANSITIONS[from] ?? []).includes(to as OrderStatus);
 }
 
+/** Follow-ups that are due now (dashboard box and orders-list filter). */
+export const FOLLOW_UPS_DUE = () => ({
+  followUpAt: { lte: new Date() },
+  status: { in: ['NEW', 'NOT_REACHABLE'] },
+});
+
 /** Orders that passed Support confirmation (for confirmation-rate stats). */
 export const REACHED_CONFIRMATION = ['CONFIRMED', 'PAID', 'FAILED_DELIVERY'];
 

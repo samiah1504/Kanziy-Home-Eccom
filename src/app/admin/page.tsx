@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { requireUser, accessibleSalesPageIds } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { formatNaira, STATUS_LABELS, STATUS_STYLES } from '@/lib/utils';
+import { formatNaira, FOLLOW_UPS_DUE, STATUS_LABELS, STATUS_STYLES } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,15 +10,17 @@ export default async function AdminDashboard() {
   const pageIds = await accessibleSalesPageIds(user);
   const scope = pageIds === null ? {} : { salesPageId: { in: pageIds } };
 
-  const [byStatus, followUpsDue, confirmedAgg, paidAgg, topPages, recentOrders] =
+  const followUpWhere = { ...scope, ...FOLLOW_UPS_DUE() };
+  const [byStatus, followUpsDue, followUpsDueCount, confirmedAgg, paidAgg, topPages, recentOrders] =
     await Promise.all([
       db.order.groupBy({ by: ['status'], where: scope, _count: { _all: true } }),
       db.order.findMany({
-        where: { ...scope, followUpAt: { lte: new Date() }, status: { in: ['NEW', 'NOT_REACHABLE'] } },
+        where: followUpWhere,
         orderBy: { followUpAt: 'asc' },
         take: 10,
         include: { salesPage: { select: { slug: true } } },
       }),
+      db.order.count({ where: followUpWhere }),
       db.order.aggregate({
         where: { ...scope, status: 'CONFIRMED' },
         _sum: { totalValue: true },
@@ -52,15 +54,16 @@ export default async function AdminDashboard() {
     ).map((p) => [p.id, p.product.name])
   );
 
+  // Each box opens the orders list filtered to the orders it counts.
   const stats = [
-    { label: 'New Orders', value: counts.NEW ?? 0, style: 'text-blue-700' },
-    { label: 'Confirmed', value: counts.CONFIRMED ?? 0, style: 'text-green-700' },
-    { label: 'Paid', value: counts.PAID ?? 0, style: 'text-emerald-700' },
-    { label: 'Not Buying', value: counts.NOT_BUYING ?? 0, style: 'text-gray-600' },
-    { label: 'Not Reachable', value: counts.NOT_REACHABLE ?? 0, style: 'text-amber-700' },
-    { label: 'Failed Delivery', value: counts.FAILED_DELIVERY ?? 0, style: 'text-orange-700' },
-    { label: 'Cancelled', value: counts.CANCELLED ?? 0, style: 'text-red-700' },
-    { label: 'Follow-ups Due', value: followUpsDue.length, style: 'text-gold' },
+    { label: 'New Orders', value: counts.NEW ?? 0, style: 'text-blue-700', href: '/admin/orders?status=NEW' },
+    { label: 'Confirmed', value: counts.CONFIRMED ?? 0, style: 'text-green-700', href: '/admin/orders?status=CONFIRMED' },
+    { label: 'Paid', value: counts.PAID ?? 0, style: 'text-emerald-700', href: '/admin/orders?status=PAID' },
+    { label: 'Not Buying', value: counts.NOT_BUYING ?? 0, style: 'text-gray-600', href: '/admin/orders?status=NOT_BUYING' },
+    { label: 'Not Reachable', value: counts.NOT_REACHABLE ?? 0, style: 'text-amber-700', href: '/admin/orders?status=NOT_REACHABLE' },
+    { label: 'Failed Delivery', value: counts.FAILED_DELIVERY ?? 0, style: 'text-orange-700', href: '/admin/orders?status=FAILED_DELIVERY' },
+    { label: 'Cancelled', value: counts.CANCELLED ?? 0, style: 'text-red-700', href: '/admin/orders?status=CANCELLED' },
+    { label: 'Follow-ups Due', value: followUpsDueCount, style: 'text-gold', href: '/admin/orders?followup=due' },
   ];
 
   return (
@@ -69,10 +72,14 @@ export default async function AdminDashboard() {
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-8">
         {stats.map((s) => (
-          <div key={s.label} className="admin-card text-center">
+          <Link
+            key={s.label}
+            href={s.href}
+            className="admin-card block text-center transition hover:border-gold hover:shadow-md"
+          >
             <p className={`text-3xl font-extrabold ${s.style}`}>{s.value}</p>
             <p className="mt-1 text-xs font-medium text-gray-500">{s.label}</p>
-          </div>
+          </Link>
         ))}
       </div>
 

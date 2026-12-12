@@ -1,14 +1,14 @@
 import Link from 'next/link';
 import { requireUser, accessibleSalesPageIds } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { formatNaira, ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES } from '@/lib/utils';
+import { FOLLOW_UPS_DUE, formatNaira, ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
 export default async function OrdersPage({
   searchParams,
 }: {
-  searchParams: { q?: string; status?: string; page?: string; source?: string };
+  searchParams: { q?: string; status?: string; page?: string; source?: string; followup?: string };
 }) {
   const user = await requireUser();
   const pageIds = await accessibleSalesPageIds(user);
@@ -20,6 +20,8 @@ export default async function OrdersPage({
   }
   if (searchParams.page) where.salesPageId = searchParams.page;
   if (searchParams.source) where.trafficSource = searchParams.source;
+  const followUpsOnly = searchParams.followup === 'due';
+  if (followUpsOnly) Object.assign(where, FOLLOW_UPS_DUE());
   const q = searchParams.q?.trim();
   if (q) {
     where.OR = [
@@ -30,13 +32,14 @@ export default async function OrdersPage({
     ];
   }
 
-  const [orders, salesPages] = await Promise.all([
+  const [orders, total, salesPages] = await Promise.all([
     db.order.findMany({
       where,
       orderBy: { createdAt: 'desc' },
       take: 100,
       include: { salesPage: { select: { slug: true } } },
     }),
+    db.order.count({ where }),
     db.salesPage.findMany({
       where: pageIds !== null ? { id: { in: pageIds } } : {},
       include: { product: { select: { name: true } } },
@@ -48,10 +51,20 @@ export default async function OrdersPage({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-navy">Orders</h1>
-        <p className="text-sm text-gray-500">{orders.length} shown</p>
+        <p className="text-sm text-gray-500">
+          {total > orders.length ? `Newest ${orders.length} of ${total}` : `${total} order${total === 1 ? '' : 's'}`}
+        </p>
       </div>
 
+      {followUpsOnly && (
+        <p className="flex items-center justify-between rounded-md border border-gold/40 bg-cream px-4 py-2 text-sm text-navy">
+          Showing follow-ups due now.
+          <Link href="/admin/orders" className="font-semibold underline hover:text-gold">Show all orders</Link>
+        </p>
+      )}
+
       <form className="admin-card grid gap-3 md:grid-cols-4" method="get">
+        {followUpsOnly && <input type="hidden" name="followup" value="due" />}
         <input
           className="input"
           name="q"
