@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { requireUser, canManageContent, isAdmin } from '@/lib/auth';
+import { requireUser, canManageContent, canViewOrders, isAdmin, adminHomeFor } from '@/lib/auth';
 import { logout } from '@/app/login/actions';
 
 export const dynamic = 'force-dynamic';
@@ -14,8 +14,8 @@ export default async function AdminLayout({
   const role = user.role;
 
   const nav = [
-    { href: '/admin', label: 'Dashboard', show: true },
-    { href: '/admin/orders', label: 'Orders', show: true },
+    { href: '/admin', label: 'Dashboard', show: canViewOrders(role) },
+    { href: '/admin/orders', label: 'Orders', show: canViewOrders(role) },
     { href: '/admin/products', label: 'Products', show: canManageContent(role) },
     { href: '/admin/pages', label: 'Sales Pages', show: canManageContent(role) },
     { href: '/admin/analytics', label: 'Analytics', show: isAdmin(role) },
@@ -27,7 +27,7 @@ export default async function AdminLayout({
     <div className="min-h-screen bg-gray-50">
       <header className="bg-navy text-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-          <Link href="/admin" className="flex items-center gap-2">
+          <Link href={adminHomeFor(role)} className="flex items-center gap-2">
             <Image src="/logo.png" alt="Kanziy" width={32} height={32} className="rounded bg-white p-0.5" />
             <span className="font-extrabold tracking-wide">KANZIY ADMIN</span>
           </Link>

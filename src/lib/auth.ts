@@ -76,12 +76,23 @@ export function canManageContent(role: string) {
   return role === 'SUPER_ADMIN' || role === 'CONTENT_ADMIN';
 }
 
-/** Sales-page IDs a user may see orders for; null = all pages (admins). */
+/** Orders, customer details and the sales dashboard. Content admins are excluded. */
+export function canViewOrders(role: string) {
+  return role === 'SUPER_ADMIN' || role === 'SUPPORT';
+}
+
+/** Where a user lands when they open the admin area. */
+export function adminHomeFor(role: string) {
+  return canViewOrders(role) ? '/admin' : '/admin/products';
+}
+
+/** Sales-page IDs a user may see orders for; null = all pages (admins), [] = none. */
 export async function accessibleSalesPageIds(user: {
   id: string;
   role: string;
 }): Promise<string[] | null> {
-  if (user.role === 'SUPER_ADMIN' || user.role === 'CONTENT_ADMIN') return null;
+  if (user.role === 'SUPER_ADMIN') return null;
+  if (!canViewOrders(user.role)) return [];
   const access = await db.staffPageAccess.findMany({
     where: { userId: user.id },
     select: { salesPageId: true },

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireRole } from '@/lib/auth';
+import { requireRole, canViewOrders } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { TEMPLATES } from '@/lib/utils';
 
@@ -12,7 +12,8 @@ const STATUS_TONE: Record<string, string> = {
 };
 
 export default async function SalesPagesPage() {
-  await requireRole('SUPER_ADMIN', 'CONTENT_ADMIN');
+  const user = await requireRole('SUPER_ADMIN', 'CONTENT_ADMIN');
+  const showOrders = canViewOrders(user.role);
   const pages = await db.salesPage.findMany({
     include: {
       product: { select: { name: true, price: true } },
@@ -38,14 +39,14 @@ export default async function SalesPagesPage() {
               <th className="px-4 py-3">URL</th>
               <th className="px-4 py-3">Template</th>
               <th className="px-4 py-3">Views</th>
-              <th className="px-4 py-3">Orders</th>
+              {showOrders && <th className="px-4 py-3">Orders</th>}
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3"></th>
             </tr>
           </thead>
           <tbody>
             {pages.length === 0 && (
-              <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-500">No sales pages yet — create a product first.</td></tr>
+              <tr><td colSpan={showOrders ? 7 : 6} className="px-4 py-8 text-center text-gray-500">No sales pages yet — create a product first.</td></tr>
             )}
             {pages.map((p) => (
               <tr key={p.id} className="border-b border-gray-100 hover:bg-cream/60">
@@ -59,7 +60,7 @@ export default async function SalesPagesPage() {
                   {TEMPLATES.find((t) => t.id === p.template)?.name.split('—')[1]?.trim() ?? p.template}
                 </td>
                 <td className="px-4 py-3">{p.views.toLocaleString()}</td>
-                <td className="px-4 py-3">{p._count.orders}</td>
+                {showOrders && <td className="px-4 py-3">{p._count.orders}</td>}
                 <td className="px-4 py-3">
                   <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${STATUS_TONE[p.status]}`}>{p.status}</span>
                 </td>

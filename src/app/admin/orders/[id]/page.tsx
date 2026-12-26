@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import { requireUser, accessibleSalesPageIds } from '@/lib/auth';
+import { requireRole, accessibleSalesPageIds } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getSettings, whatsappLink } from '@/lib/settings';
 import { getMetaPixels } from '@/lib/metaPixels';
@@ -35,7 +35,7 @@ export default async function OrderDetailPage({
 }: {
   params: { id: string };
 }) {
-  const user = await requireUser();
+  const user = await requireRole('SUPER_ADMIN', 'SUPPORT');
   const order = await db.order.findUnique({
     where: { id: params.id },
     include: {

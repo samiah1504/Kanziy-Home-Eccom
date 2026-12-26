@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { requireUser, accessibleSalesPageIds } from '@/lib/auth';
+import { redirect } from 'next/navigation';
+import { requireUser, accessibleSalesPageIds, canViewOrders, adminHomeFor } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { formatNaira, FOLLOW_UPS_DUE, STATUS_LABELS, STATUS_STYLES } from '@/lib/utils';
 
@@ -7,6 +8,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function AdminDashboard() {
   const user = await requireUser();
+  // Content admins don't see sales/order figures; send them to their own area.
+  if (!canViewOrders(user.role)) redirect(adminHomeFor(user.role));
   const pageIds = await accessibleSalesPageIds(user);
   const scope = pageIds === null ? {} : { salesPageId: { in: pageIds } };
 

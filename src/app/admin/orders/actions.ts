@@ -5,7 +5,7 @@
 // written to the order's activity timeline.
 
 import { revalidatePath } from 'next/cache';
-import { requireUser, accessibleSalesPageIds } from '@/lib/auth';
+import { requireRole, accessibleSalesPageIds } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { newEventId } from '@/lib/meta';
 import { deliverOrderEvent } from '@/lib/metaDeliveries';
@@ -15,7 +15,7 @@ import {
 } from '@/lib/utils';
 
 async function getAuthorizedOrder(orderId: string) {
-  const user = await requireUser();
+  const user = await requireRole('SUPER_ADMIN', 'SUPPORT');
   const order = await db.order.findUnique({
     where: { id: orderId },
     include: { product: true },
@@ -359,7 +359,7 @@ export async function logCopiedForOps(orderId: string) {
 
 /** Record that a staff member viewed the order (first view per user). */
 export async function logOrderViewed(orderId: string) {
-  const user = await requireUser();
+  const user = await requireRole('SUPER_ADMIN', 'SUPPORT');
   const existing = await db.orderEvent.findFirst({
     where: { orderId, userId: user.id, type: 'VIEWED' },
   });

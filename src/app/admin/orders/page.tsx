@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireUser, accessibleSalesPageIds } from '@/lib/auth';
+import { requireRole, accessibleSalesPageIds } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { FOLLOW_UPS_DUE, formatNaira, ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES } from '@/lib/utils';
 
@@ -10,7 +10,7 @@ export default async function OrdersPage({
 }: {
   searchParams: { q?: string; status?: string; page?: string; source?: string; followup?: string };
 }) {
-  const user = await requireUser();
+  const user = await requireRole('SUPER_ADMIN', 'SUPPORT');
   const pageIds = await accessibleSalesPageIds(user);
 
   const where: any = {};
