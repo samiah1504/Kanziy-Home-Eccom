@@ -68,6 +68,58 @@ export async function confirmOrder(orderId: string) {
   refresh(orderId);
 }
 
+/** Statuses "Confirm All" moves to Confirmed (customer not yet confirmed). */
+const CONFIRM_ALL_FROM = ['NEW', 'NOT_REACHABLE'];
+
+/**
+ * Cart checkouts: confirm every product from the same checkout that is still
+ * New or Not Reachable, in one click. Products marked Not Buying, Cancelled,
+ * Failed Delivery or Paid are left exactly as they are, and only orders this
+ * staff member has access to are touched. Each move is atomic (like
+ * confirmOrder), so a double-click or two staff members can't double-confirm.
+ * Like a single confirmation, this sends nothing to Meta.
+ */
+export async function confirmCartOrders(orderId: string) {
+  const { user, order } = await getAuthorizedOrder(orderId);
+  if (!order.checkoutGroup) throw new Error('This is not a cart order');
+  const pageIds = await accessibleSalesPageIds(user);
+
+  const group = await db.order.findMany({
+    where: { checkoutGroup: order.checkoutGroup },
+    select: { id: true, ref: true, status: true, salesPageId: true },
+  });
+  const eligible = group.filter(
+    (o) =>
+      CONFIRM_ALL_FROM.includes(o.status) &&
+      (pageIds === null || (!!o.salesPageId && pageIds.includes(o.salesPageId)))
+  );
+
+  const confirmedRefs: string[] = [];
+  for (const o of eligible) {
+    const claimed = await db.order.updateMany({
+      where: { id: o.id, status: o.status },
+      data: { status: 'CONFIRMED', confirmedById: user.id, confirmedAt: new Date() },
+    });
+    if (claimed.count > 0) confirmedRefs.push(o.ref);
+  }
+  for (const o of eligible) {
+    if (!confirmedRefs.includes(o.ref)) continue;
+    const others = confirmedRefs.filter((r) => r !== o.ref);
+    await db.orderEvent.create({
+      data: {
+        orderId: o.id,
+        userId: user.id,
+        type: 'STATUS_CHANGED',
+        message: `Order confirmed by ${user.name} (Confirm All for this cart checkout${
+          others.length ? `, together with ${others.join(', ')}` : ''
+        })`,
+      },
+    });
+    revalidatePath(`/admin/orders/${o.id}`);
+  }
+  refresh(orderId);
+}
+
 /**
  * Mark a confirmed order as PAID — the customer paid on delivery — and fire
  * the Meta Purchase event with the amount actually collected.

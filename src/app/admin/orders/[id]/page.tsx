@@ -8,11 +8,12 @@ import {
   formatNaira, parseJsonArray, paymentMethodLabel, STATUS_LABELS, STATUS_STYLES, STATUS_TRANSITIONS,
 } from '@/lib/utils';
 import {
-  addOrderNote, clearFollowUp, confirmOrder, retryPurchaseEvent,
+  addOrderNote, clearFollowUp, confirmCartOrders, confirmOrder, retryPurchaseEvent,
   setFollowUp, setOrderStatus,
 } from '../actions';
 import CopyForOps from './CopyForOps';
 import MarkPaidDialog from './MarkPaidDialog';
+import ConfirmAllButton from './ConfirmAllButton';
 
 // Secondary status buttons (Confirmed and Mark as Paid have their own).
 const STATUS_BUTTONS: Record<string, { label: string; className: string }> = {
@@ -96,6 +97,10 @@ export default async function OrderDetailPage({
   // Products the customer still wants (cancelled ones left out of the message).
   const activeGroupOrders = groupOrders.filter((o) => !['CANCELLED', 'NOT_BUYING'].includes(o.status));
   const leadOrder = groupOrders.find((o) => o.leadEventId);
+  // "Confirm All": products still awaiting confirmation that this staff member can open.
+  const pendingGroupOrders = groupOrders.filter(
+    (o) => ['NEW', 'NOT_REACHABLE'].includes(o.status) && canOpen(o.salesPageId)
+  );
 
   const nextStatuses = STATUS_TRANSITIONS[order.status] ?? [];
   const purchaseDeliveries = order.metaDeliveries.filter((d) => d.eventName === 'Purchase');
@@ -219,6 +224,15 @@ export default async function OrderDetailPage({
                   </tr>
                 </tbody>
               </table>
+              {pendingGroupOrders.length > 0 && groupOrders.length > 1 && (
+                <form action={confirmCartOrders.bind(null, order.id)} className="mt-4 border-t border-gray-100 pt-4">
+                  <ConfirmAllButton count={pendingGroupOrders.length} refs={pendingGroupOrders.map((o) => o.ref)} />
+                  <p className="mt-2 text-xs text-gray-500">
+                    Confirms every product above that is still New Order or Not Reachable. Products marked Not Buying,
+                    Cancelled, Failed Delivery or Paid are left as they are. Mark each one paid separately on delivery.
+                  </p>
+                </form>
+              )}
             </div>
           )}
           <div className="grid gap-6 md:grid-cols-2">
