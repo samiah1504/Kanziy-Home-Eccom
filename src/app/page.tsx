@@ -1,13 +1,12 @@
-import Link from 'next/link';
 import { db } from '@/lib/db';
 import { getSettings, whatsappLink } from '@/lib/settings';
 import { getMetaPixels, pixelIdsOf, pixelsForMainSite } from '@/lib/metaPixels';
-import { formatNaira, parseJsonArray } from '@/lib/utils';
+import { parseJsonArray } from '@/lib/utils';
 import SiteHeader from '@/components/site/SiteHeader';
 import SiteFooter from '@/components/site/SiteFooter';
 import MetaPixel from '@/components/tracking/MetaPixel';
 import MediaProtection from '@/components/site/MediaProtection';
-import HomeAddToCart from '@/components/cart/HomeAddToCart';
+import ProductCard, { CategoryChips } from '@/components/site/ProductCard';
 
 // Cached and served from the edge; regenerated at most once per minute.
 // Admin saves call revalidatePath('/'), so edits still appear immediately.
@@ -110,59 +109,9 @@ export default async function HomePage() {
             </p>
           ) : (
             <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-              {products.map((p) => {
-                const img = parseJsonArray<string>(p.images)[0];
-                const card = (
-                  <Link
-                    key={p.id}
-                    href={`/products/${p.salesPage!.slug}`}
-                    className="group overflow-hidden rounded-lg border border-gray-200 bg-white transition hover:shadow-lg"
-                  >
-                    {img ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={img}
-                        alt={p.name}
-                        className="aspect-square w-full object-cover transition group-hover:scale-[1.02]"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="flex aspect-square items-center justify-center bg-warmgrey text-gray-400">Kanziy</div>
-                    )}
-                    <div className="p-4">
-                      {p.bestSeller && (
-                        <span className="mb-1 inline-block rounded bg-gold/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gold">
-                          Best Seller
-                        </span>
-                      )}
-                      <h3 className="text-sm font-semibold text-navy">{p.name}</h3>
-                      <p className="mt-1 text-base font-bold text-navy">{formatNaira(p.price)}</p>
-                      <p className="mt-1 text-[11px] text-gray-500">Free Delivery • Free Installation</p>
-                      <span className="mt-3 inline-block text-xs font-semibold uppercase tracking-wide text-gold group-hover:text-gold-bright">
-                        View Product →
-                      </span>
-                    </div>
-                  </Link>
-                );
-                // Products with Add to Cart switched on get a button under the card.
-                if (!p.salesPage!.cartEnabled) return card;
-                return (
-                  <div key={p.id} className="flex flex-col gap-2">
-                    {card}
-                    <HomeAddToCart
-                      salesPageId={p.salesPage!.id}
-                      slug={p.salesPage!.slug}
-                      productName={p.name}
-                      price={p.price}
-                      image={img}
-                      hasColors={
-                        parseJsonArray<{ name?: string }>(p.colorVariants).some((v) => v?.name) ||
-                        parseJsonArray<string>(p.colors).length > 0
-                      }
-                    />
-                  </div>
-                );
-              })}
+              {products.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
             </div>
           )}
         </section>
@@ -172,13 +121,7 @@ export default async function HomePage() {
           <section className="bg-warmgrey">
             <div className="mx-auto max-w-6xl px-4 py-12">
               <h2 className="mb-6 text-center font-serif text-2xl text-navy">Shop by Category</h2>
-              <div className="flex flex-wrap justify-center gap-3">
-                {categories.map((c) => (
-                  <span key={c} className="rounded-full border border-gold/40 bg-white px-5 py-2 text-sm font-medium text-navy">
-                    {c}
-                  </span>
-                ))}
-              </div>
+              <CategoryChips categories={categories} />
             </div>
           </section>
         )}
