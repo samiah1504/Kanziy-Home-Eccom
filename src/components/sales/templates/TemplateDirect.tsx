@@ -2,7 +2,7 @@
 // sections, order form high on the page, minimal scrolling to convert.
 
 import Gallery from '../Gallery';
-import OrderForm from '../OrderForm';
+import PurchaseBox from '../PurchaseBox';
 import StickyCTA from '../StickyCTA';
 import {
   ContactButtons, DeliveryPhotos, FaqSection, HowItWorks,
@@ -34,9 +34,9 @@ export default function TemplateDirect({ view }: { view: SalesPageView }) {
 
       <section className="mx-auto max-w-xl px-4 py-6" id="order-form-anchor">
         <div className="rounded-lg border-2 border-gold bg-white p-5">
-          <h2 className="mb-1 text-center text-xl font-extrabold text-navy">Order Now — Pay on Delivery</h2>
+          <h2 className="mb-1 text-center text-xl font-extrabold text-navy">{page.orderFormEnabled ? 'Order Now' : 'Add to Cart'} — Pay on Delivery</h2>
           <p className="mb-5 text-center text-xs text-gray-500">Our team calls to confirm every order before delivery.</p>
-          <OrderForm salesPageId={page.id} productName={product.name} price={product.price} ctaText={page.ctaText} colorVariants={product.colorVariants} />
+          <PurchaseBox view={view} />
         </div>
       </section>
 

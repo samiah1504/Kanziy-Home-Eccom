@@ -38,6 +38,7 @@ export default async function SalesPagesPage() {
               <th className="px-4 py-3">Product</th>
               <th className="px-4 py-3">URL</th>
               <th className="px-4 py-3">Template</th>
+              <th className="px-4 py-3">Buying</th>
               <th className="px-4 py-3">Views</th>
               {showOrders && <th className="px-4 py-3">Orders</th>}
               <th className="px-4 py-3">Status</th>
@@ -46,7 +47,7 @@ export default async function SalesPagesPage() {
           </thead>
           <tbody>
             {pages.length === 0 && (
-              <tr><td colSpan={showOrders ? 7 : 6} className="px-4 py-8 text-center text-gray-500">No sales pages yet — create a product first.</td></tr>
+              <tr><td colSpan={showOrders ? 8 : 7} className="px-4 py-8 text-center text-gray-500">No sales pages yet — create a product first.</td></tr>
             )}
             {pages.map((p) => (
               <tr key={p.id} className="border-b border-gray-100 hover:bg-cream/60">
@@ -58,6 +59,9 @@ export default async function SalesPagesPage() {
                 </td>
                 <td className="px-4 py-3 text-gray-600">
                   {TEMPLATES.find((t) => t.id === p.template)?.name.split('—')[1]?.trim() ?? p.template}
+                </td>
+                <td className="whitespace-nowrap px-4 py-3 text-gray-600">
+                  {p.orderFormEnabled && p.cartEnabled ? 'Form + Cart' : p.cartEnabled ? 'Cart only' : 'Order Form'}
                 </td>
                 <td className="px-4 py-3">{p.views.toLocaleString()}</td>
                 {showOrders && <td className="px-4 py-3">{p._count.orders}</td>}

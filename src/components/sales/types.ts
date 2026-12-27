@@ -22,6 +22,9 @@ export type SalesPageView = {
     headline: string;
     subheadline?: string;
     ctaText: string;
+    /** Buying options: at least one is always on. */
+    orderFormEnabled: boolean;
+    cartEnabled: boolean;
   };
   product: {
     id: string;

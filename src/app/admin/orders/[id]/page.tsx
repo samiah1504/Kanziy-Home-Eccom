@@ -70,14 +70,32 @@ export default async function OrderDetailPage({
     });
   }
 
-  const [events, settings, metaPixels] = await Promise.all([
+  const [events, settings, metaPixels, groupOrders] = await Promise.all([
     db.orderEvent.findMany({
       where: { orderId: order.id },
       orderBy: { createdAt: 'asc' },
     }),
     getSettings(),
     getMetaPixels(),
+    // Cart checkout: every order from the same checkout (one per product).
+    order.checkoutGroup
+      ? db.order.findMany({
+          where: { checkoutGroup: order.checkoutGroup },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true, ref: true, productName: true, selectedColor: true, quantity: true,
+            totalValue: true, status: true, salesPageId: true, leadEventId: true,
+          },
+        })
+      : Promise.resolve([]),
   ]);
+  const isCartOrder = groupOrders.length > 0;
+  const groupPosition = groupOrders.findIndex((o) => o.id === order.id) + 1;
+  const canOpen = (salesPageId: string | null) =>
+    pageIds === null || (!!salesPageId && pageIds.includes(salesPageId));
+  // Products the customer still wants (cancelled ones left out of the message).
+  const activeGroupOrders = groupOrders.filter((o) => !['CANCELLED', 'NOT_BUYING'].includes(o.status));
+  const leadOrder = groupOrders.find((o) => o.leadEventId);
 
   const nextStatuses = STATUS_TRANSITIONS[order.status] ?? [];
   const purchaseDeliveries = order.metaDeliveries.filter((d) => d.eventName === 'Purchase');
@@ -89,7 +107,21 @@ export default async function OrderDetailPage({
   );
 
   // Pre-filled confirmation message for the "WhatsApp Customer" button.
-  const customerWhatsappMessage = [
+  // Cart orders with several products get one message listing all of them.
+  const customerWhatsappMessage = isCartOrder && activeGroupOrders.length > 1
+    ? [
+        `Hello ${order.customerName.trim()},`,
+        '',
+        `You recently placed an order through ${settings.siteName} for:`,
+        ...activeGroupOrders.map(
+          (o) => `• ${o.quantity > 1 ? `${o.quantity} × ` : ''}${o.productName}${o.selectedColor ? ` (Colour: ${o.selectedColor})` : ''}`
+        ),
+        '',
+        `Please confirm that you are still ready to receive the products and pay ${formatNaira(
+          activeGroupOrders.reduce((sum, o) => sum + o.totalValue, 0)
+        )} on delivery.`,
+      ].join('\n')
+    : [
     `Hello ${order.customerName.trim()},`,
     '',
     `You recently placed an order for ${order.quantity > 1 ? `${order.quantity} × ` : ''}${order.productName}${
@@ -101,6 +133,12 @@ export default async function OrderDetailPage({
 
   const opsText = [
     `KANZIY ORDER — ${order.ref}`,
+    isCartOrder
+      ? `Cart checkout (${groupPosition} of ${groupOrders.length}) — deliver together with: ${groupOrders
+          .filter((o) => o.id !== order.id)
+          .map((o) => `${o.ref} ${o.productName}`)
+          .join('; ')}`
+      : null,
     `Product: ${order.productName}`,
     order.selectedColor ? `Colour: ${order.selectedColor}` : null,
     `Quantity: ${order.quantity}`,
@@ -130,6 +168,11 @@ export default async function OrderDetailPage({
             <span className={`ml-3 rounded-full border px-3 py-1 align-middle text-sm font-medium ${STATUS_STYLES[order.status]}`}>
               {STATUS_LABELS[order.status]}
             </span>
+            {isCartOrder && (
+              <span className="ml-2 rounded-full border border-navy/20 bg-navy/5 px-3 py-1 align-middle text-sm font-medium text-navy">
+                Cart order · {groupPosition} of {groupOrders.length}
+              </span>
+            )}
           </h1>
         </div>
         <p className="text-sm text-gray-500">Submitted {fmt(order.createdAt)}</p>
@@ -138,6 +181,46 @@ export default async function OrderDetailPage({
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Left: customer + order + source */}
         <div className="space-y-6 lg:col-span-2">
+          {isCartOrder && (
+            <div className="admin-card border-navy/20">
+              <h2 className="mb-1 text-xs font-bold uppercase tracking-wide text-gold">Cart Checkout — {groupOrders.length} Products</h2>
+              <p className="mb-3 text-xs text-gray-500">
+                The customer ordered these together in one checkout. Each product is its own order with its own status
+                and payment, so confirm and mark each one paid separately. One call can confirm them all.
+              </p>
+              <table className="w-full text-sm">
+                <tbody>
+                  {groupOrders.map((o) => (
+                    <tr key={o.id} className={`border-t border-gray-100 ${o.id === order.id ? 'bg-cream/70' : ''}`}>
+                      <td className="py-2 pr-3 font-semibold">
+                        {o.id === order.id ? (
+                          <span className="text-navy">{o.ref} (this order)</span>
+                        ) : canOpen(o.salesPageId) ? (
+                          <Link href={`/admin/orders/${o.id}`} className="text-navy underline hover:text-gold">{o.ref}</Link>
+                        ) : (
+                          <span className="text-gray-500">{o.ref}</span>
+                        )}
+                      </td>
+                      <td className="py-2 pr-3">
+                        {o.productName}
+                        {o.selectedColor ? <span className="text-gold"> — {o.selectedColor}</span> : ''} × {o.quantity}
+                      </td>
+                      <td className="py-2 pr-3 font-medium">{formatNaira(o.totalValue)}</td>
+                      <td className="py-2 text-right">
+                        <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[o.status]}`}>
+                          {STATUS_LABELS[o.status]}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="border-t border-gray-200">
+                    <td colSpan={2} className="py-2 text-right text-xs uppercase text-gray-500">Checkout total</td>
+                    <td colSpan={2} className="py-2 font-bold text-navy">{formatNaira(groupOrders.reduce((sum, o) => sum + o.totalValue, 0))}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
           <div className="grid gap-6 md:grid-cols-2">
             <div className="admin-card">
               <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-gold">Customer</h2>
@@ -358,6 +441,11 @@ export default async function OrderDetailPage({
               Purchase is sent only when the order is marked Paid, with the amount collected, once per Pixel.
               A retry only goes to Pixels that have not received it.
             </p>
+            {isCartOrder && leadDeliveries.length === 0 && leadOrder && leadOrder.id !== order.id && (
+              <p className="mt-3 border-t border-gray-100 pt-3 text-xs text-gray-500">
+                Lead: one Lead was sent for the whole cart checkout, recorded on order {leadOrder.ref}.
+              </p>
+            )}
             {leadDeliveries.length > 0 && (
               <p className="mt-3 border-t border-gray-100 pt-3 text-xs text-gray-500">
                 Lead:{' '}

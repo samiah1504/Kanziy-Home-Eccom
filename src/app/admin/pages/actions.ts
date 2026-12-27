@@ -102,6 +102,23 @@ export async function updateSalesPage(id: string, formData: FormData) {
   const slug = slugify(String(formData.get('slug') || ''));
   if (!slug) throw new Error('Slug is required');
 
+  // Buying options. Only changed when the section was on the submitted form,
+  // and a page must always keep at least one way to buy.
+  let buying: { orderFormEnabled: boolean; cartEnabled: boolean } | undefined;
+  if (formData.get('buyingSection')) {
+    buying = {
+      orderFormEnabled: formData.get('orderFormEnabled') === 'on',
+      cartEnabled: formData.get('cartEnabled') === 'on',
+    };
+    if (!buying.orderFormEnabled && !buying.cartEnabled) {
+      redirect(
+        `/admin/pages/${id}?error=${encodeURIComponent(
+          'Nothing was saved: switch on the Order Form, Add to Cart, or both, so customers can still buy on this page.'
+        )}`
+      );
+    }
+  }
+
   await db.salesPage.update({
     where: { id },
     data: {
@@ -116,6 +133,7 @@ export async function updateSalesPage(id: string, formData: FormData) {
       deliveryPhotos: urlList(formData.get('deliveryPhotosJson')),
       deliveryVideos: mediaList(formData.get('deliveryVideosJson')),
       faqs: faqLines(formData.get('faqs')),
+      ...buying,
     },
   });
 

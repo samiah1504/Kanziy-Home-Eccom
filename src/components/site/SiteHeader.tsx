@@ -1,13 +1,17 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { whatsappLink } from '@/lib/settings';
+import CartButton from '@/components/cart/CartButton';
 
 export default function SiteHeader({
   phone,
   whatsapp,
+  cart = 'ifNotEmpty',
 }: {
   phone?: string;
   whatsapp?: string;
+  /** Cart icon: shown always on shop pages; otherwise only once the cart has items. */
+  cart?: 'always' | 'ifNotEmpty';
 }) {
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-navy">
@@ -35,6 +39,7 @@ export default function SiteHeader({
               WhatsApp
             </a>
           )}
+          <CartButton mode={cart} />
         </nav>
       </div>
     </header>

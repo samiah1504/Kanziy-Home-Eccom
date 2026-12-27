@@ -15,7 +15,7 @@ const GRAPH_URL = process.env.META_GRAPH_URL || 'https://graph.facebook.com/v19.
 // response hold them up for long. A timed-out send is recorded as FAILED.
 const SEND_TIMEOUT_MS = 8000;
 
-export type MetaEventName = 'ViewContent' | 'InitiateCheckout' | 'Lead' | 'Purchase';
+export type MetaEventName = 'ViewContent' | 'AddToCart' | 'InitiateCheckout' | 'Lead' | 'Purchase';
 
 export type CapiUserData = {
   phone?: string | null;
@@ -53,6 +53,7 @@ export type MetaEventParams = {
   currency?: string;
   contentIds?: string[];
   contentName?: string;
+  numItems?: number;
   userData?: CapiUserData;
 };
 
@@ -93,6 +94,7 @@ export async function sendMetaEvent(
     custom_data.content_type = 'product';
   }
   if (params.contentName) custom_data.content_name = params.contentName;
+  if (params.numItems !== undefined) custom_data.num_items = params.numItems;
   event.custom_data = custom_data;
 
   const body: Record<string, unknown> = { data: [event] };

@@ -128,3 +128,47 @@ export const TEMPLATES = [
   { id: 'editorial', name: 'Template C — Editorial / Luxury' },
   { id: 'direct', name: 'Template D — Mobile-first / Direct-response' },
 ] as const;
+
+/** What customers see on the "Track My Order" page for each status. */
+export const CUSTOMER_STATUS: Record<string, { label: string; message: string; tone: string }> = {
+  NEW: {
+    label: 'Order Received',
+    message: 'Our Customer Support team will call you shortly to confirm your order.',
+    tone: 'bg-blue-50 text-blue-800 border-blue-200',
+  },
+  NOT_REACHABLE: {
+    label: 'We Tried to Reach You',
+    message: 'We could not reach you on your phone number. Please call or WhatsApp us to confirm your order.',
+    tone: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  CONFIRMED: {
+    label: 'Confirmed — Preparing Delivery',
+    message: 'Your order is confirmed. We will contact you to arrange delivery and installation.',
+    tone: 'bg-green-50 text-green-800 border-green-200',
+  },
+  PAID: {
+    label: 'Delivered & Paid',
+    message: 'Your order has been delivered. Thank you for choosing Kanziy!',
+    tone: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  FAILED_DELIVERY: {
+    label: 'Delivery Not Completed',
+    message: 'We could not complete your delivery. Please call or WhatsApp us to rearrange it.',
+    tone: 'bg-orange-50 text-orange-800 border-orange-200',
+  },
+  NOT_BUYING: {
+    label: 'Cancelled',
+    message: 'This order was cancelled. Please contact us if you would still like it.',
+    tone: 'bg-gray-100 text-gray-700 border-gray-200',
+  },
+  CANCELLED: {
+    label: 'Cancelled',
+    message: 'This order was cancelled. Please contact us if you would still like it.',
+    tone: 'bg-gray-100 text-gray-700 border-gray-200',
+  },
+};
+
+/** Last 10 digits of a phone number, for matching 0801…, +234801… and 234801… alike. */
+export function phoneKey(phone: string) {
+  return phone.replace(/\D/g, '').slice(-10);
+}

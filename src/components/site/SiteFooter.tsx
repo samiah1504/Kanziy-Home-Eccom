@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-export default function SiteFooter() {
+export default function SiteFooter({ showTrackLink = false }: { showTrackLink?: boolean } = {}) {
   return (
     <footer className="bg-navy-dark text-white">
       <div className="mx-auto max-w-6xl px-4 py-10">
@@ -13,6 +13,12 @@ export default function SiteFooter() {
           <p className="text-xs text-white/40">
             © {new Date().getFullYear()} Kanziy Home & Interiors. All rights reserved.
             {' · '}
+            {showTrackLink && (
+              <>
+                <Link href="/track" className="hover:text-white/70">Track My Order</Link>
+                {' · '}
+              </>
+            )}
             <Link href="/login" className="hover:text-white/70">Staff Login</Link>
           </p>
         </div>

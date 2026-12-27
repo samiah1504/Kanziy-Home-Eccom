@@ -7,6 +7,7 @@ import SiteHeader from '@/components/site/SiteHeader';
 import SiteFooter from '@/components/site/SiteFooter';
 import MetaPixel from '@/components/tracking/MetaPixel';
 import MediaProtection from '@/components/site/MediaProtection';
+import HomeAddToCart from '@/components/cart/HomeAddToCart';
 
 // Cached and served from the edge; regenerated at most once per minute.
 // Admin saves call revalidatePath('/'), so edits still appear immediately.
@@ -21,7 +22,7 @@ export default async function HomePage() {
         onHomepage: true,
         salesPage: { status: 'PUBLISHED' },
       },
-      include: { salesPage: { select: { slug: true, deliveryPhotos: true } } },
+      include: { salesPage: { select: { id: true, slug: true, deliveryPhotos: true, cartEnabled: true } } },
       orderBy: [{ featured: 'desc' }, { updatedAt: 'desc' }],
     }),
     getMetaPixels(),
@@ -46,7 +47,7 @@ export default async function HomePage() {
     <>
       <MetaPixel pixelIds={pixelIdsOf(pixelsForMainSite(metaPixels))} />
       <MediaProtection />
-      <SiteHeader phone={settings.phone} whatsapp={settings.whatsapp} />
+      <SiteHeader phone={settings.phone} whatsapp={settings.whatsapp} cart="always" />
       <main>
         {/* Hero */}
         <section className="relative bg-navy text-white">
@@ -111,7 +112,7 @@ export default async function HomePage() {
             <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
               {products.map((p) => {
                 const img = parseJsonArray<string>(p.images)[0];
-                return (
+                const card = (
                   <Link
                     key={p.id}
                     href={`/products/${p.salesPage!.slug}`}
@@ -142,6 +143,24 @@ export default async function HomePage() {
                       </span>
                     </div>
                   </Link>
+                );
+                // Products with Add to Cart switched on get a button under the card.
+                if (!p.salesPage!.cartEnabled) return card;
+                return (
+                  <div key={p.id} className="flex flex-col gap-2">
+                    {card}
+                    <HomeAddToCart
+                      salesPageId={p.salesPage!.id}
+                      slug={p.salesPage!.slug}
+                      productName={p.name}
+                      price={p.price}
+                      image={img}
+                      hasColors={
+                        parseJsonArray<{ name?: string }>(p.colorVariants).some((v) => v?.name) ||
+                        parseJsonArray<string>(p.colors).length > 0
+                      }
+                    />
+                  </div>
                 );
               })}
             </div>
@@ -198,7 +217,7 @@ export default async function HomePage() {
           </div>
         </section>
       </main>
-      <SiteFooter />
+      <SiteFooter showTrackLink />
     </>
   );
 }

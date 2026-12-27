@@ -12,8 +12,10 @@ export const dynamic = 'force-dynamic';
 
 export default async function EditSalesPagePage({
   params,
+  searchParams,
 }: {
   params: { id: string };
+  searchParams: { error?: string };
 }) {
   await requireRole('SUPER_ADMIN', 'CONTENT_ADMIN');
   const page = await db.salesPage.findUnique({
@@ -45,6 +47,10 @@ export default async function EditSalesPagePage({
         </div>
       </div>
 
+      {searchParams.error && (
+        <p className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{searchParams.error}</p>
+      )}
+
       <form action={updateSalesPage.bind(null, page.id)} className="space-y-5">
         <div className="admin-card space-y-4">
           <h2 className="text-xs font-bold uppercase tracking-wide text-gold">Page Setup</h2>
@@ -72,6 +78,34 @@ export default async function EditSalesPagePage({
               </select>
             </div>
           </div>
+        </div>
+
+        <div className="admin-card space-y-3">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-gold">How Customers Buy on This Page</h2>
+          <input type="hidden" name="buyingSection" value="1" />
+          <div className="space-y-2 text-sm">
+            <label className="flex items-start gap-2">
+              <input type="checkbox" name="orderFormEnabled" defaultChecked={page.orderFormEnabled} className="mt-0.5 h-4 w-4" />
+              <span>
+                <span className="font-semibold text-navy">Order Form</span>
+                <span className="block text-xs text-gray-500">The customer fills the form and orders this product straight away. Best for pages you run ads to.</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" name="cartEnabled" defaultChecked={page.cartEnabled} className="mt-0.5 h-4 w-4" />
+              <span>
+                <span className="font-semibold text-navy">Add to Cart</span>
+                <span className="block text-xs text-gray-500">
+                  The customer can add this product to a cart and order it together with other products. Also shows an
+                  Add to Cart button on this product&apos;s homepage card.
+                </span>
+              </span>
+            </label>
+          </div>
+          <p className="text-xs text-gray-400">
+            Keep at least one switched on. With only the Order Form on, the page has no cart button and shows no other
+            products. With both on, Add to Cart appears as a smaller option under the order form.
+          </p>
         </div>
 
         <div className="admin-card space-y-3">

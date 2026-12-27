@@ -2,7 +2,7 @@
 // social proof immediately after the offer.
 
 import Gallery from '../Gallery';
-import OrderForm from '../OrderForm';
+import PurchaseBox from '../PurchaseBox';
 import StickyCTA from '../StickyCTA';
 import {
   ContactButtons, DeliveryPhotos, FaqSection, HowItWorks,
@@ -67,7 +67,7 @@ export default function TemplateBold({ view }: { view: SalesPageView }) {
           <h2 className="mb-2 text-center text-2xl font-extrabold text-white">Get Your {product.name} Now</h2>
           <p className="mb-8 text-center text-sm text-white/70">No payment until it is delivered, installed and inspected.</p>
           <div className="rounded-lg bg-white p-6">
-            <OrderForm salesPageId={page.id} productName={product.name} price={product.price} ctaText={page.ctaText} colorVariants={product.colorVariants} />
+            <PurchaseBox view={view} />
           </div>
         </div>
       </section>

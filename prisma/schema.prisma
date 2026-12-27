@@ -98,6 +98,9 @@ model SalesPage {
   deliveryVideos String? // JSON {url, poster?}[] — previous delivery/project videos
   faqs           String? // JSON {q, a}[]
   ctaText        String? // e.g. "ORDER NOW"
+  // How visitors buy on this page. Existing pages: order form only.
+  orderFormEnabled Boolean         @default(true)
+  cartEnabled      Boolean         @default(false)
   views          Int               @default(0)
   staffAccess    StaffPageAccess[]
   orders         Order[]
@@ -173,6 +176,10 @@ model Order {
   // redirect this order's Purchase. Null on orders placed before multi-Pixel.
   metaPixelIds         String?
   leadEventId          String?
+
+  // Cart checkouts create one order per product; every order from the same
+  // checkout shares this code. Null for normal single-product orders.
+  checkoutGroup        String?
   purchaseEventId      String?
   purchaseEventStatus  String    @default("NOT_SENT")
   purchaseEventSentAt  DateTime?
@@ -188,6 +195,7 @@ model Order {
   @@index([status])
   @@index([createdAt])
   @@index([salesPageId])
+  @@index([checkoutGroup])
 }
 
 // Internal notes — never shown to customers.

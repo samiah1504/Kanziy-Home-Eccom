@@ -70,6 +70,10 @@ export default async function SalesPage({
   ]);
   if (!page) notFound();
   const p = page.product;
+  // A page can never end up with no way to buy: the order form stays on
+  // unless Add to Cart is on.
+  const orderFormEnabled = page.orderFormEnabled || !page.cartEnabled;
+  const cartEnabled = page.cartEnabled;
 
   const view: SalesPageView = {
     page: {
@@ -78,7 +82,10 @@ export default async function SalesPage({
       template: page.template,
       headline: page.headline || p.name,
       subheadline: page.subheadline || p.shortPitch || undefined,
-      ctaText: page.ctaText || 'Order Now',
+      // Cart-only pages: the page's buttons scroll to the Add to Cart picker.
+      ctaText: orderFormEnabled ? page.ctaText || 'Order Now' : 'Add to Cart',
+      orderFormEnabled,
+      cartEnabled,
     },
     product: {
       id: p.id,
@@ -159,7 +166,7 @@ export default async function SalesPage({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <MediaProtection />
-      <SiteHeader phone={settings.phone} whatsapp={settings.whatsapp} />
+      <SiteHeader phone={settings.phone} whatsapp={settings.whatsapp} cart={cartEnabled ? 'always' : 'ifNotEmpty'} />
       <main>
         <Template view={view} />
       </main>

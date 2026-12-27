@@ -2,7 +2,7 @@
 // warm neutral rhythm, refined spacing.
 
 import Gallery from '../Gallery';
-import OrderForm from '../OrderForm';
+import PurchaseBox from '../PurchaseBox';
 import StickyCTA from '../StickyCTA';
 import {
   ContactButtons, DeliveryPhotos, FaqSection, HowItWorks,
@@ -81,7 +81,7 @@ export default function TemplateEditorial({ view }: { view: SalesPageView }) {
           <h2 className="mb-2 text-center font-serif text-3xl text-white">Reserve Your {product.name}</h2>
           <p className="mb-8 text-center text-sm text-white/70">Pay only after delivery, installation and your inspection.</p>
           <div className="rounded-lg bg-white p-6">
-            <OrderForm salesPageId={page.id} productName={product.name} price={product.price} ctaText={page.ctaText} colorVariants={product.colorVariants} />
+            <PurchaseBox view={view} />
           </div>
           <div className="mt-8">
             <ContactButtons phone={contact.phone} whatsapp={contact.whatsapp} productName={product.name} ctaText={page.ctaText} variant="dark" />

@@ -106,8 +106,9 @@ Staff portal: `/login` → `/admin`.
 - Staff are granted access per sales page — not per order
 - Products CRUD with visibility flags (Active, Homepage, Featured, Best
   Seller); each product automatically gets a draft sales page
-- Sales-page editor: slug, template, draft/published/unpublished, headline,
-  selling points, testimonials, delivery photos, FAQs, CTA text
+- Sales-page editor: slug, template, draft/published/unpublished, buying
+  options (Order Form / Add to Cart), headline, selling points,
+  testimonials, delivery photos, FAQs, CTA text
 - Analytics: per-page views, orders, lead conversion, confirmation rate,
   status breakdown, confirmed value; staff performance
 - Settings: phone, WhatsApp, up to 4 Meta Pixels (ID, CAPI token, test event
@@ -137,6 +138,24 @@ upgrades a pre-existing database (adds payment/attribution columns to
 Supabase SQL Editor **before** deploying that version of the code. Until
 Pixels are saved in the new Settings screen, the original single Pixel keeps
 firing everywhere as Pixel 1.
+
+**Add to Cart**: `migration-cart.sql` upgrades a pre-existing database
+(adds `orderFormEnabled`/`cartEnabled` to `SalesPage` and `checkoutGroup` to
+`Order`; additive only — every existing page stays Order Form only). Run it
+**before** deploying that version of the code. Each sales page has two
+switches (Order Form, Add to Cart; at least one on). Order-form-only pages
+render exactly as before (no cart button; the header cart icon appears only
+for visitors who already have items in their cart). The cart is kept in the
+visitor's browser (no login); `/cart` lists the items and takes the delivery
+details once (optionally remembered on the device); `/track` lets customers
+check status with their order number + phone. A cart checkout creates one
+order per product, linked by `checkoutGroup`, so statuses, Mark as Paid and
+Purchase work per product. Meta: AddToCart goes to the Pixels of the page
+it happened on (main-site Pixels from the homepage); the cart page tracks on
+the cart products' page Pixels; one Lead per checkout (on its first order,
+value = checkout total) goes to the Pixels credited with the visitor's
+landing page, and every order in the checkout stores those Pixels for its
+own Purchase.
 
 Until a Pixel ID + CAPI token are configured, Purchase events are recorded
 as **SKIPPED** on each order (with a retry button) instead of being silently

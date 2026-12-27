@@ -1,7 +1,7 @@
 // Template A — Clean / Premium: white, airy, two-column hero, quiet luxury.
 
 import Gallery from '../Gallery';
-import OrderForm from '../OrderForm';
+import PurchaseBox from '../PurchaseBox';
 import StickyCTA from '../StickyCTA';
 import {
   ContactButtons, DeliveryPhotos, FaqSection, HowItWorks,
@@ -73,7 +73,7 @@ export default function TemplateClean({ view }: { view: SalesPageView }) {
             Fill in your details — our team will call to confirm before delivery.
           </p>
           <div className="rounded-lg bg-white p-6">
-            <OrderForm salesPageId={page.id} productName={product.name} price={product.price} ctaText={page.ctaText} colorVariants={product.colorVariants} />
+            <PurchaseBox view={view} />
           </div>
         </div>
       </section>

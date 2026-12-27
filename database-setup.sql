@@ -77,6 +77,8 @@ CREATE TABLE "SalesPage" (
     "deliveryVideos" TEXT,
     "faqs" TEXT,
     "ctaText" TEXT,
+    "orderFormEnabled" BOOLEAN NOT NULL DEFAULT true,
+    "cartEnabled" BOOLEAN NOT NULL DEFAULT false,
     "views" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -127,6 +129,7 @@ CREATE TABLE "Order" (
     "ip" TEXT,
     "metaPixelIds" TEXT,
     "leadEventId" TEXT,
+    "checkoutGroup" TEXT,
     "purchaseEventId" TEXT,
     "purchaseEventStatus" TEXT NOT NULL DEFAULT 'NOT_SENT',
     "purchaseEventSentAt" TIMESTAMP(3),
@@ -216,6 +219,7 @@ CREATE INDEX "Order_createdAt_idx" ON "Order"("createdAt");
 
 -- CreateIndex
 CREATE INDEX "Order_salesPageId_idx" ON "Order"("salesPageId");
+CREATE INDEX "Order_checkoutGroup_idx" ON "Order"("checkoutGroup");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "MetaEventDelivery_orderId_eventName_pixelId_key" ON "MetaEventDelivery"("orderId", "eventName", "pixelId");

@@ -7,7 +7,7 @@ import { trackPixelEvent } from '@/components/tracking/pixel';
 import { formatNaira } from '@/lib/utils';
 import type { ColorVariant } from './types';
 
-const NIGERIAN_STATES = [
+export const NIGERIAN_STATES = [
   'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue',
   'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT - Abuja',
   'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi',
@@ -15,17 +15,17 @@ const NIGERIAN_STATES = [
   'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara',
 ];
 
-const MAX_QUANTITY = 100;
+export const MAX_QUANTITY = 100;
 
 // Quantities are kept as raw strings so customers can clear the box and type
 // their own number; this returns the whole number, or null when empty/invalid.
-function parseQuantity(value: string): number | null {
+export function parseQuantity(value: string): number | null {
   if (!/^\d+$/.test(value)) return null;
   const n = parseInt(value, 10);
   return n >= 1 ? n : null;
 }
 
-function QuantityStepper({
+export function QuantityStepper({
   id,
   label,
   value,

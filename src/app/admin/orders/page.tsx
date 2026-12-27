@@ -111,6 +111,11 @@ export default async function OrdersPage({
               <tr key={o.id} className="border-b border-gray-100 hover:bg-cream/60">
                 <td className="px-4 py-3">
                   <Link href={`/admin/orders/${o.id}`} className="font-semibold text-navy hover:text-gold">{o.ref}</Link>
+                  {o.checkoutGroup && (
+                    <span className="ml-1.5 rounded bg-navy/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-navy" title="Ordered together with other products in one cart checkout">
+                      Cart
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-3">{o.customerName}</td>
                 <td className="px-4 py-3">{o.phone}</td>
