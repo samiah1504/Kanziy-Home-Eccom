@@ -6,7 +6,7 @@ import { deliverOrderEvent } from '@/lib/metaDeliveries';
 import {
   getMetaPixels, pixelIdsOf, pixelsForSalesPage, resolveAttributedPixels, type MetaPixelConfig,
 } from '@/lib/metaPixels';
-import { deriveTrafficSource, generateOrderRef } from '@/lib/utils';
+import { deriveTrafficSource, generateOrderRef, parseDeliveryPreference } from '@/lib/utils';
 
 export const runtime = 'nodejs';
 
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     return bad('Invalid request');
   }
 
-  const { items, customerName, phone, whatsapp, address, state, city, customerNote, attribution = {} } =
+  const { items, customerName, phone, whatsapp, address, state, city, customerNote, deliveryPreference, attribution = {} } =
     body ?? {};
 
   if (
@@ -155,6 +155,7 @@ export async function POST(req: NextRequest) {
     state: state.trim().slice(0, 100),
     city: str(city),
     customerNote: str(customerNote),
+    deliveryPreference: parseDeliveryPreference(deliveryPreference),
   };
 
   // All orders in one transaction; retry with fresh refs on a (rare) clash.

@@ -172,3 +172,29 @@ export const CUSTOMER_STATUS: Record<string, { label: string; message: string; t
 export function phoneKey(phone: string) {
   return phone.replace(/\D/g, '').slice(-10);
 }
+
+/**
+ * Delivery timing chosen on the order form: "ASAP", or a date "YYYY-MM-DD"
+ * from today (Nigeria time) up to a year ahead. Returns null when nothing
+ * valid was sent (e.g. a visitor still on an older version of the page).
+ */
+export function parseDeliveryPreference(value: unknown): string | null {
+  if (value === 'ASAP') return 'ASAP';
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
+  const todayLagos = new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 10);
+  const max = new Date(Date.now() + 400 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return value >= todayLagos && value <= max ? value : null;
+}
+
+/** "As soon as possible" or e.g. "Fri, 9 Jan 2027"; null when not recorded. */
+export function deliveryPreferenceLabel(value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (value === 'ASAP') return 'As soon as possible';
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-GB', {
+    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  });
+}

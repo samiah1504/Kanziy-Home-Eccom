@@ -130,6 +130,7 @@ CREATE TABLE "Order" (
     "metaPixelIds" TEXT,
     "leadEventId" TEXT,
     "checkoutGroup" TEXT,
+    "deliveryPreference" TEXT,
     "purchaseEventId" TEXT,
     "purchaseEventStatus" TEXT NOT NULL DEFAULT 'NOT_SENT',
     "purchaseEventSentAt" TIMESTAMP(3),

@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { newEventId } from '@/lib/meta';
 import { deliverOrderEvent } from '@/lib/metaDeliveries';
 import { getMetaPixels, pixelIdsOf, resolveAttributedPixels } from '@/lib/metaPixels';
-import { deriveTrafficSource, generateOrderRef } from '@/lib/utils';
+import { deriveTrafficSource, generateOrderRef, parseDeliveryPreference } from '@/lib/utils';
 
 export const runtime = 'nodejs';
 
@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
     city,
     quantity,
     customerNote,
+    deliveryPreference,
     selectedColor,
     colorSelections,
     attribution = {},
@@ -168,6 +169,7 @@ export async function POST(req: NextRequest) {
           state: state.trim().slice(0, 100),
           city: str(city),
           customerNote: str(customerNote),
+          deliveryPreference: parseDeliveryPreference(deliveryPreference),
           selectedColor: colorSummary,
           trafficSource: deriveTrafficSource({ ...attr }),
           ...attr,

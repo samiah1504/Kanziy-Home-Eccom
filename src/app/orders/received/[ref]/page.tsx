@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { db } from '@/lib/db';
 import { getSettings, whatsappLink } from '@/lib/settings';
-import { formatNaira } from '@/lib/utils';
+import { deliveryPreferenceLabel, formatNaira } from '@/lib/utils';
 import SiteHeader from '@/components/site/SiteHeader';
 import SiteFooter from '@/components/site/SiteFooter';
 import type { Order } from '@prisma/client';
@@ -46,6 +46,7 @@ export default async function OrderReceivedPage({
     order.selectedColor ? `Colour: ${order.selectedColor}` : null,
     `Quantity: ${order.quantity}`,
     `Price: ${formatNaira(order.totalValue)}`,
+    order.deliveryPreference ? `Delivery: ${deliveryPreferenceLabel(order.deliveryPreference)}` : null,
     '',
     'Please assist me with confirming my order. Thank you.',
   ]
@@ -85,6 +86,12 @@ export default async function OrderReceivedPage({
                   <dt className="text-gray-600">Price</dt>
                   <dd className="font-semibold text-navy">{formatNaira(order.totalValue)}</dd>
                 </div>
+                {order.deliveryPreference && (
+                  <div className="flex justify-between">
+                    <dt className="text-gray-600">Delivery</dt>
+                    <dd className="font-semibold text-navy">{deliveryPreferenceLabel(order.deliveryPreference)}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between border-t border-gray-200 pt-2">
                   <dt className="text-gray-600">Order Reference</dt>
                   <dd className="font-bold text-navy">{order.ref}</dd>
@@ -147,9 +154,12 @@ function CartOrderReceived({
     ),
     '',
     `Total: ${formatNaira(total)}`,
+    first.deliveryPreference ? `Delivery: ${deliveryPreferenceLabel(first.deliveryPreference)}` : null,
     '',
     'Please assist me with confirming my order. Thank you.',
-  ].join('\n');
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
 
   return (
     <>
@@ -182,6 +192,12 @@ function CartOrderReceived({
                 <span className="font-bold text-navy">Total</span>
                 <span className="text-lg font-bold text-navy">{formatNaira(total)}</span>
               </div>
+              {first.deliveryPreference && (
+                <div className="mt-2 flex justify-between text-sm">
+                  <span className="text-gray-600">Delivery</span>
+                  <span className="font-semibold text-navy">{deliveryPreferenceLabel(first.deliveryPreference)}</span>
+                </div>
+              )}
             </div>
 
             <p className="mt-6 text-center text-sm leading-relaxed text-charcoal">

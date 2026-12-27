@@ -7,6 +7,7 @@ import { captureAttribution, getAttribution } from '@/components/tracking/attrib
 import { setPagePixels, trackPixelEvent } from '@/components/tracking/pixel';
 import { NIGERIAN_STATES, QuantityStepper, parseQuantity } from '@/components/sales/OrderForm';
 import { formatNaira } from '@/lib/utils';
+import DeliveryWhen, { deliveryPreferenceFrom } from '@/components/sales/DeliveryWhen';
 import {
   clearCart, colorSummary, forgetCustomer, getSavedCustomer, itemQuantity, saveCart, saveCustomer,
   useCart, MAX_LINE_QUANTITY, type CartItem, type SavedCustomer,
@@ -221,6 +222,7 @@ export default function CartCheckout({ mainSitePixelIds }: { mainSitePixelIds: s
         body: JSON.stringify({
           ...details,
           customerNote: form.get('customerNote'),
+          deliveryPreference: deliveryPreferenceFrom(form),
           items: cart.map((i) => ({
             salesPageId: i.salesPageId,
             colors: i.colors,
@@ -411,9 +413,10 @@ export default function CartCheckout({ mainSitePixelIds }: { mainSitePixelIds: s
                 <input className="input" id="city" name="city" placeholder="City / area" defaultValue={saved?.city ?? ''} />
               </div>
             </div>
+            <DeliveryWhen />
             <div>
               <label className="label" htmlFor="customerNote">Additional Information</label>
-              <textarea className="input" id="customerNote" name="customerNote" rows={2} placeholder="Delivery timing, questions…" />
+              <textarea className="input" id="customerNote" name="customerNote" rows={2} placeholder="Questions or special instructions…" />
             </div>
 
             <label className="flex items-center gap-2 text-sm text-gray-700">

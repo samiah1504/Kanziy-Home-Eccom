@@ -6,6 +6,7 @@ import { getAttribution } from '@/components/tracking/attribution';
 import { trackPixelEvent } from '@/components/tracking/pixel';
 import { formatNaira } from '@/lib/utils';
 import type { ColorVariant } from './types';
+import DeliveryWhen, { deliveryPreferenceFrom } from './DeliveryWhen';
 
 export const NIGERIAN_STATES = [
   'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue',
@@ -184,6 +185,7 @@ export default function OrderForm({
           city: form.get('city'),
           quantity: totalQuantity,
           customerNote: form.get('customerNote'),
+          deliveryPreference: deliveryPreferenceFrom(form),
           colorSelections: hasColors
             ? colorSelections.map((c) => ({ name: c.name, quantity: parseQuantity(c.quantity) }))
             : undefined,
@@ -320,9 +322,10 @@ export default function OrderForm({
           </div>
         )}
       </div>
+      <DeliveryWhen />
       <div>
         <label className="label" htmlFor="customerNote">Additional Information</label>
-        <textarea className="input" id="customerNote" name="customerNote" rows={2} placeholder="Colour preference, delivery timing, questions…" />
+        <textarea className="input" id="customerNote" name="customerNote" rows={2} placeholder="Colour preference, questions…" />
       </div>
 
       <div className="flex items-center justify-between rounded-md bg-cream px-4 py-3 text-sm">

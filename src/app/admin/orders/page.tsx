@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { requireRole, accessibleSalesPageIds } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { FOLLOW_UPS_DUE, formatNaira, ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES } from '@/lib/utils';
+import { deliveryPreferenceLabel, FOLLOW_UPS_DUE, formatNaira, ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -122,6 +122,9 @@ export default async function OrdersPage({
                 <td className="px-4 py-3">
                   {o.productName}
                   {o.selectedColor ? <span className="text-gold"> — {o.selectedColor}</span> : ''} × {o.quantity}
+                  {o.deliveryPreference && o.deliveryPreference !== 'ASAP' && (
+                    <span className="block text-xs text-gray-500">Delivery: {deliveryPreferenceLabel(o.deliveryPreference)}</span>
+                  )}
                 </td>
                 <td className="px-4 py-3 font-medium">
                   {formatNaira(o.totalValue)}

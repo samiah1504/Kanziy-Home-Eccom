@@ -136,6 +136,9 @@ model Order {
   city          String?
   customerNote  String?
   selectedColor String? // colour/variant the customer chose on the sales page
+  // When the customer wants delivery: "ASAP" or a date "YYYY-MM-DD".
+  // Null on orders placed before the form asked.
+  deliveryPreference String?
 
   // workflow
   status        String    @default("NEW")

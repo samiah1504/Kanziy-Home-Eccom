@@ -5,7 +5,7 @@ import { db } from '@/lib/db';
 import { getSettings, whatsappLink } from '@/lib/settings';
 import { getMetaPixels } from '@/lib/metaPixels';
 import {
-  formatNaira, parseJsonArray, paymentMethodLabel, STATUS_LABELS, STATUS_STYLES, STATUS_TRANSITIONS,
+  deliveryPreferenceLabel, formatNaira, parseJsonArray, paymentMethodLabel, STATUS_LABELS, STATUS_STYLES, STATUS_TRANSITIONS,
 } from '@/lib/utils';
 import {
   addOrderNote, clearFollowUp, confirmCartOrders, confirmOrder, retryPurchaseEvent,
@@ -111,6 +111,12 @@ export default async function OrderDetailPage({
     (c) => c.testEventCode && (creditedPixelIds.includes(c.pixelId) || (order.metaPixelIds === null && c.slot === 1))
   );
 
+  const deliveryLabel = deliveryPreferenceLabel(order.deliveryPreference);
+  const deliveryLine =
+    order.deliveryPreference && order.deliveryPreference !== 'ASAP'
+      ? `You asked for delivery on ${deliveryLabel}.`
+      : null;
+
   // Pre-filled confirmation message for the "WhatsApp Customer" button.
   // Cart orders with several products get one message listing all of them.
   const customerWhatsappMessage = isCartOrder && activeGroupOrders.length > 1
@@ -125,6 +131,7 @@ export default async function OrderDetailPage({
         `Please confirm that you are still ready to receive the products and pay ${formatNaira(
           activeGroupOrders.reduce((sum, o) => sum + o.totalValue, 0)
         )} on delivery.`,
+        ...(deliveryLine ? ['', deliveryLine] : []),
       ].join('\n')
     : [
     `Hello ${order.customerName.trim()},`,
@@ -134,6 +141,7 @@ export default async function OrderDetailPage({
     } through ${settings.siteName}.`,
     '',
     `Please confirm that you are still ready to receive the product and pay ${formatNaira(order.totalValue)} on delivery.`,
+    ...(deliveryLine ? ['', deliveryLine] : []),
   ].join('\n');
 
   const opsText = [
@@ -153,6 +161,7 @@ export default async function OrderDetailPage({
     `Phone: ${order.phone}`,
     order.whatsapp ? `WhatsApp: ${order.whatsapp}` : null,
     `Address: ${order.address}${order.city ? `, ${order.city}` : ''}, ${order.state}`,
+    deliveryLabel ? `Delivery Wanted: ${deliveryLabel}` : null,
     order.customerNote ? `Customer Note: ${order.customerNote}` : null,
     order.confirmedAt ? `Confirmed: ${order.confirmedAt.toLocaleString('en-NG')}` : null,
     order.paidAt && order.paidAmount !== null
@@ -268,6 +277,14 @@ export default async function OrderDetailPage({
                   </div>
                 )}
                 <div><dt className="inline text-gray-500">Quantity: </dt><dd className="inline">{order.quantity}</dd></div>
+                {deliveryLabel && (
+                  <div>
+                    <dt className="inline text-gray-500">Delivery wanted: </dt>
+                    <dd className={`inline font-semibold ${order.deliveryPreference === 'ASAP' ? 'text-navy' : 'rounded bg-gold/15 px-2 py-0.5 text-navy'}`}>
+                      {deliveryLabel}
+                    </dd>
+                  </div>
+                )}
                 <div><dt className="inline text-gray-500">Unit price: </dt><dd className="inline">{formatNaira(order.unitPrice)}</dd></div>
                 <div><dt className="inline text-gray-500">Total: </dt><dd className="inline text-lg font-bold text-navy">{formatNaira(order.totalValue)}</dd></div>
                 {order.confirmedBy && (
